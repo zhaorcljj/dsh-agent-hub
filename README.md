@@ -1,6 +1,6 @@
 # DSH Agent Hub（项目级多 Agent 协作插件）
 
-> 状态：**尚无实现代码**。
+> 状态：**尚无实现代码**；已完成技术验证（Desktop 未验证）。
 
 DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以项目级群聊为入口的多 Agent 协作：同一项目可以有多个群聊房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在项目工作目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按项目/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一项目、未归档、非 subagent/side 的会话），由目标会话及其 team 分派执行。入口为侧栏一级「群聊」+ 主区独立面板。
 
@@ -30,8 +30,8 @@ v1.1/v2 是路线图，不属于 v1，不承诺交付时间。
 - DeepSeek Harness `>=0.3.0-rc.4 <0.4`
 - Node.js `^24.22.3 || >=26.13.1`（与 DSH 宿主 engines 一致）
 - 外部成员：Kimi Code CLI >= 2.10.1（`kimi acp`）、Qoder CN CLI >= 1.2.0（`qodercn --acp`）；需在 PATH 中并已登录
-- Linux（v1 目标平台；当前仅完成 CLI 探针验证，尚无实现代码）
-- 前端：DSH Web 界面及其 Desktop 封装（同一套 Web 客户端插件；Desktop 使用独立的 desktop profile，需单独安装，见「安装」节）；TUI / headless 不在 v1 界面范围
+- Linux（v1 目标平台；已完成 M0 技术验证（Desktop 未验证），尚无实现代码）
+- 前端：DSH Web 界面及其 Desktop 封装（同一套 Web 客户端插件；Desktop 使用独立的 desktop profile，需单独安装，见「安装」节；Desktop 路径 M0-15 未验证）；TUI / headless 不在 v1 界面范围
 - parallel 模式需要项目本身是 git 仓库
 - DSH 成员的 parallel 依赖运行环境提供的 worktree 服务（可选 `@deepseek-ai/dsh-experimental-forge-bundle`）；服务不可用时禁用 DSH 成员的 parallel 并提示启用（ACP 的 parallel 不受影响；serial 不需要它）
 - ACP 子进程以当前用户权限运行，不受 DSH sandbox 约束（使用外部成员前请了解这一点）
