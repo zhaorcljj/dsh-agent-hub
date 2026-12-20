@@ -1,6 +1,6 @@
 # DSH Agent Hub（工作区级多 Agent 协作插件）
 
-> 状态：**尚无实现代码**；M0-1–14 主干项已在本机独立 `DSH_HOME` 的 spike profile（非 web profile）验证（含未验证子项，见「已知限制与未验证项」）；M0-15 Desktop 未验证（v1 发布门禁，验证通过前不宣称支持 Desktop）；M0-16 移除对照未做（按未验证处理）；Kimi 未登录、`kill -9` 对账为 M0 补测项。本文档中的安装/运行行为为已拍板设计方案，实现后以实际版本为准。
+> 状态：**M1 Host 基座已实现**（持久化、HTTP 路由、Config、definitions 完整性、probe、幂等、权限与平台检查），已在独立 `DSH_HOME` 的隔离 profile 完成真实 DSH 安装、启动与重启验证（无 Web UI，M2+ 交付）；M0-1–14 主干项已在本机独立 `DSH_HOME` 的 spike profile（非 web profile）验证（含未验证子项，见「已知限制与未验证项」）；M0-15 Desktop 未验证（v1 发布门禁，验证通过前不宣称支持 Desktop）；M0-16 移除对照未做（按未验证处理）；Kimi 未登录、`kill -9` 对账为 M0 补测项；发布元数据与升级/迁移验证按 M7 完成。本文档中的安装/运行行为以实际版本为准。
 
 DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**群聊为入口的多 Agent 协作：同一工作区可以有多个群聊房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「群聊」+ 主区独立面板。
 
@@ -68,7 +68,7 @@ v1.1/v2 是路线图，不属于 v1，不承诺交付时间。
 
 - `acpHandshakeTimeoutMs` 固定 15000（15 秒），不暴露为 Config；`stopOnlyCurrent` 不暴露；`historyWindow`（默认 30）是房间 settings，不是 Config。
 - `dataDir` 优先级：显式 `Config.dataDir` > `$DSH_HOME` > `~/.dsh`（未设置 `DSH_HOME` 时；由 `ctx.get('dshPath')` 解析，重启生效）。
-- 配置通过 profile 的 `cordis.patch.yml` 按行 id 覆盖。示例（**行 id 与 `name` 以实际安装后的 profile 条目为准**；首次安装由插件包内 patch 声明，待 M1/发布前实测）：
+- 配置通过 profile 的 `cordis.patch.yml` 按行 id 覆盖。示例（首次安装由插件包内 patch 声明；`dsh plugin add file:` 安装后的行 id/name 为 `dsh-plugin-agent-hub`，已在 M1 隔离 profile 实测）：
 
 ```yaml
 # $DSH_HOME/profiles/<profile>/cordis.patch.yml（示例）
@@ -83,7 +83,7 @@ v1.1/v2 是路线图，不属于 v1，不承诺交付时间。
 ```
 
 - **patch 整段替换该行的 `config`**（不做字段合并）：覆盖时请写全想保留的字段，未写出的字段回到默认值。空文件或仅含注释的 `cordis.patch.yml` 会导致 DSH 启动失败，禁用该层请写 `[]`（DSH 自身行为，见 `packages/boot/app-boot/README.zh.md:65`）。
-- 通过 `cordis.patch.yml` 解析配置的实际行为、Config 校验失败表现、插件行 id 待 M1/发布前实测（未验证）。
+- `cordis.patch.yml` 的 Config 5 字段解析与校验失败表现已在 M1 隔离验证中实测（不满足 schema/危险 dataDir 启动失败并告警）；完整 Config UI/API/热更新归 v1.1。
 - **单实例 lockfile**：`dataDir` 下的 lockfile 记录 `{pid, starttime, bootId}` 占锁信息；同一数据目录已有活跃 DSH 实例时，第二个实例不崩溃、不影响第一个实例：`bootstrap` 返回 `locked: true` 与占锁信息（PID/启动时间/数据目录），UI 显示冲突页与指引（关闭另一实例后重启，或为 Web/Desktop 分叉数据目录），写路由返回 `LOCKED`（HTTP 409）。为 Web/Desktop 分叉数据目录时，可用 `Config.dataDir`，或在各自进程环境中设置不同的 `DSH_HOME`（Desktop 不继承登录 shell 的 `DSH_*`，需在其自身进程环境设置）。
 
 ## 首次使用（设计目标）
@@ -186,10 +186,11 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 ## 生命周期与清理（安装 / 升级 / 禁用 / 卸载 / 数据保留）
 
-> 当前尚无实现代码/发布包；以下为发布后的实际步骤（Web 路径已按 DSH 插件机制核对，Desktop 路径 M0-15 未验证，以验证结果为准）。
+> M1 已在隔离 profile 完成 `dsh plugin add file:` 安装、启动、重启与卸载/重装验证；发布包与发布元数据按 M7 完成。以下为安装/升级/卸载步骤（Web 路径已按 DSH 插件机制核对，Desktop 路径 M0-15 未验证，以验证结果为准）。
 
-### 安装（发布后）
+### 安装
 
+- **本地开发安装（M1 已验证）**：`dsh plugin --profile <隔离profile> add file:<本仓库或可安装产物目录>`；在 profile 的 `cordis.patch.yml` 中配置插件 Config（见「配置」）。
 - **Web**：在 DSH 插件页「添加插件」中选择/安装 `dsh-plugin-agent-hub`，或执行 `dsh plugin --profile web add dsh-plugin-agent-hub`；安装后在插件页确认已启用，侧栏出现「群聊」即安装成功。
 - **Desktop（Linux；M0-15 未验证，v1 发布门禁）**：
   1. 先打开一次 DeepSeek Harness Desktop，让其初始化 `desktop` profile；
@@ -214,11 +215,13 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 - 在 DSH 插件页移除插件，或执行 `dsh plugin --profile web remove dsh-plugin-agent-hub`；Desktop 先完全退出再执行 `dsh plugin --profile desktop remove dsh-plugin-agent-hub`（需 Desktop 内置 `dsh`）；移除后重启生效。
 - **卸载不自动删除数据**：`$DSH_HOME/data/agent-hub`、`$DSH_HOME/storages/workspace.json`、DSH 工作区与会话、worktree/分支、家目录均保留；`$DSH_HOME/storages/workspace.json` 是 DSH 工作区数据，不要随意删除。
+- **`cordis.patch.yml` 残留**：`dsh plugin remove` 会清理 profile 的依赖与 bundles，但不会删除手工添加到 `cordis.patch.yml` 的 `dsh-plugin-agent-hub` 条目（也不删除 `data/`）；残留条目在启动时被静默忽略（agent-hub 路由 404），彻底卸载请手动移除该条目。
 - 如需清空插件数据：建议先卸载插件（或停用并等待任务全部退出）→ 备份（如需要）→ 手动删除 `$DSH_HOME/data/agent-hub`（不可恢复；`definitions.json` 在其中会一并删除）→ 按需人工清理 worktree/分支与工作区级家目录；外部 CLI 的会话/配置/登录由各 CLI 自行清理。
 
 ## 日志与排障
 
 - **日志位置**：成员诊断日志 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（ACP stderr 尾部 200 行，脱敏）；probe 诊断日志 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；成员 `lastError`/probe 结果/轮次状态在 UI 中显示并带日志路径；DSH 自身日志见 DSH 文档。错误响应只返回安全 code 与短消息，详细诊断只在本地脱敏日志。
+- 启动告警（损坏文件隔离、成员复位、陈旧锁回收、启动对账写失败等）通过 `bootstrap.startupWarnings` 返回并在页面横幅展示；`logs/hub.log` 记录运行操作与写失败日志。
 
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
@@ -241,8 +244,11 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 以下为 v1 设计约定（具体错误码、HTTP 状态与字段以设计/M1 为准）：
 
+> 已认证请求的错误响应统一为 `{ok:false,error:{code,message}}`。未携带/无效认证时由 DSH Web 网关在进入插件前返回 401 纯文本 `unauthorized`（非插件 JSON）；调用方应以 `error.code` 判定错误类型，`message` 仅作诊断（同进程幂等缓存与跨重启持久幂等路径的 409 `IDEMPOTENCY_CONFLICT` 文案可能不同）。
+
 | HTTP | 错误码 / 类型 | 场景 |
 | --- | --- | --- |
+| 401 | 网关未认证 | 无/无效 cookie，由 DSH Web 网关在进入插件前返回纯文本 `unauthorized`（非插件 JSON） |
 | 400 | 校验失败；`RISK_CONFIRMATION_INVALID` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如非 `acp` 定义、非法状态） |
 | 400 | probe 请求校验失败 | probe 请求/定义校验失败（具体以设计/M1 为准） |
 | 502 | probe 上游失败 | 外部 CLI 探测执行异常（具体以设计/M1 为准） |
@@ -280,6 +286,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
 - 数据目录单实例（lockfile，冲突 `LOCKED` 409，不自动强杀）、无加密、无自动备份；删除不可恢复。
+- 进程被强杀（如 `kill -9`）后 `hub.lock` 可能残留，下次启动按陈旧锁自动回收并给出启动告警；正常停止/退出会释放锁。
 - v1 不做定时触发、自动多轮、自动接力、DAG 编排、审批门（见路线图）。
 
 ## 许可证

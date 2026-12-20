@@ -60,15 +60,20 @@ export async function apply(ctx, rawConfig) {
   const store = new HubStore({ config, getService, logger })
   try {
     await store.init()
+    // A locked second instance must never write the shared logs; keep every wired
+    // service on a no-op logger even if a future code path calls store.log directly.
+    const serviceLog = store.locked
+      ? { info: () => {}, warn: () => {}, error: () => {} }
+      : store.log
     const definitions = new DefinitionsManager({
       dataDir: config.dataDir,
       firstBoot: store.firstBoot,
       log: (level, message) => {
         const write = level === 'ERROR'
-          ? store.log.error.bind(store.log)
+          ? serviceLog.error.bind(serviceLog)
           : level === 'WARN'
-            ? store.log.warn.bind(store.log)
-            : store.log.info.bind(store.log)
+            ? serviceLog.warn.bind(serviceLog)
+            : serviceLog.info.bind(serviceLog)
         write(message)
       },
       readOnly: store.locked,
@@ -77,9 +82,9 @@ export async function apply(ctx, rawConfig) {
     await definitions.init()
     for (const warning of definitions.warnings) store.warnings.push(warning)
 
-    const probe = new ProbeManager({ log: store.log })
-    const handoff = new HandoffService({ store, getService, config, log: store.log })
-    const http = new HubHttp({ store, definitions, probe, handoff, config, log: store.log })
+    const probe = new ProbeManager({ log: serviceLog })
+    const handoff = new HandoffService({ store, getService, config, log: serviceLog })
+    const http = new HubHttp({ store, definitions, probe, handoff, config, log: serviceLog })
 
     ctx.effect(() => ctx.get('webServer').register({
       kind: 'prefix',
