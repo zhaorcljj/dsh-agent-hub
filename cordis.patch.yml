@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-plugin-agent-hub
+      name: dsh-plugin-agent-hub
+      config: {}

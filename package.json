@@ -4,6 +4,20 @@
   "type": "module",
   "description": "Project-scoped multi-agent collaboration plugin for DeepSeek Harness; group chat is the v1 entry view.",
   "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
