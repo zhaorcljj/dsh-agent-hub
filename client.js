@@ -25,10 +25,22 @@ window.__ModuleLoader__.load({
     function newId() {
       try {
         if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+          const bytes = new Uint8Array(16)
+          crypto.getRandomValues(bytes)
+          bytes[6] = (bytes[6] & 0x0f) | 0x40
+          bytes[8] = (bytes[8] & 0x3f) | 0x80
+          const hex = Array.prototype.map.call(bytes, function (b) { return b.toString(16).padStart(2, '0') }).join('')
+          return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20)
+        }
       } catch {
-        // fall through to fallback id
+        // fall through to fail closed
       }
-      return 'req-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+      throw new Error('secure random generator unavailable')
+    }
+
+    function pathId(value) {
+      return encodeURIComponent(String(value))
     }
 
     function fmt(text, params) {
@@ -107,7 +119,6 @@ window.__ModuleLoader__.load({
     const MESSAGES = {
       zh: {
         panel: '群聊',
-        title: 'Agent Hub 群聊',
         workspace: '工作区',
         workspaces: '工作区',
         noWorkspaces: '没有可用的工作区。请在 DSH 中打开一个工作区后重试。',
@@ -121,11 +132,7 @@ window.__ModuleLoader__.load({
         cancel: '取消',
         confirm: '确认',
         save: '保存',
-        close: '关闭',
-        retry: '重试',
-        refresh: '刷新',
         copy: '复制',
-        copied: '已复制',
         rooms: '群聊',
         noRooms: '该工作区还没有群聊',
         staleRooms: '只读 / 失效群聊',
@@ -138,7 +145,6 @@ window.__ModuleLoader__.load({
         memberName: '名称',
         roleTag: '角色标签',
         roleTagPlaceholder: '如：架构师、实现者',
-        roleTagNone: '无角色标签',
         definition: '成员定义',
         model: '模型',
         defaultModel: '默认（继承设置）',
@@ -155,6 +161,7 @@ window.__ModuleLoader__.load({
         edit: '编辑',
         memberAdded: '已添加成员',
         memberUpdated: '已更新成员',
+        memberEditKeepHint: '编辑时名称、角色标签与人格留空将保留当前值；模型选“默认”可清除',
         memberRemoved: '已移除成员',
         memberDisconnected: '已断开成员',
         confirmRemoveMember: '确认移除成员「{name}」？',
@@ -165,7 +172,6 @@ window.__ModuleLoader__.load({
         confirmDeleteRoomBody: '删除会移除该群聊及其消息、成员、轮次、审批与交接历史。此操作不可恢复。',
         renameRoom: '重命名群聊',
         deleteRoom: '删除群聊',
-        settings: '设置',
         executionMode: '执行模式',
         modeSerial: '串行',
         modeParallel: '并行',
@@ -177,10 +183,8 @@ window.__ModuleLoader__.load({
         homeScopeRoom: '跟随群聊',
         saveSettings: '保存设置',
         settingsSaved: '设置已保存',
-        definitions: '定义',
         definitionsReadOnly: '只读（编辑 definitions.json 后重启生效）',
         type: '类型',
-        description: '描述',
         defaultTier: '默认权限档',
         supportedTiers: '支持权限档',
         probe: '探测',
@@ -195,7 +199,6 @@ window.__ModuleLoader__.load({
         probeHint: '登录提示：{hint}',
         probeCommand: '命令：{command}',
         probeErrorText: '原因：{error}',
-        probeUnavailable: '探测仅支持 ACP 定义',
         handoff: '移交',
         handoffTitle: '标题',
         handoffBody: '正文',
@@ -230,14 +233,17 @@ window.__ModuleLoader__.load({
         integrityTitle: '成员定义完整性',
         staleBanner: '只读模式：{message}',
         staleMissingDir: '所属工作区目录缺失，房间只读',
+        staleMissingDirHint: '恢复同 workspaceId 的工作区路径后重检，只读会自动解除',
+        staleWorkspaces: '失效工作区',
+        reprobe: '重新探测',
         staleDeleted: '所属工作区已被删除，房间只读',
         staleCorrupt: '房间数据损坏，已只读加载',
-        staleLocked: '数据目录被其他实例锁定',
         readonlyHint: '只读状态下不能发送消息、执行、审批或修改成员。',
         connectionLost: '连接中断，正在重试…',
         bootError: '无法连接 Agent Hub API：{message}',
         viewError: '无法加载群聊：{message}',
         loadMore: '加载更早',
+        loadMorePartial: '已加载到第 {seq} 条，可继续点击「加载更早」补齐',
         loadingMore: '加载中…',
         taskLabel: '任务文本（执行前可编辑）',
         taskPlaceholder: '默认使用最近一条用户消息作为任务文本',
@@ -249,12 +255,10 @@ window.__ModuleLoader__.load({
         executing: '执行中…',
         stop: '停止',
         stopAll: '停止全部',
-        stopping: '正在停止…',
         targets: '执行对象',
         targetsHint: '选择要执行此轮的成员',
         noTargets: '请选择至少一个执行对象',
         mentionPick: '选择要提及的成员',
-        mentionNone: '没有匹配的成员',
         mentionRemove: '移除提及',
         you: '你',
         system: '系统',
@@ -262,12 +266,6 @@ window.__ModuleLoader__.load({
         activityRunningTool: '{name} 正在使用工具…',
         activityWaitingApproval: '{name} 等待审批…',
         activityError: '{name} 出错：{error}',
-        status_idle: '空闲',
-        status_thinking: '思考中',
-        status_runningTool: '使用工具',
-        status_waitingApproval: '等待审批',
-        status_offline: '离线',
-        status_error: '出错',
         memberStatus_idle: '空闲',
         memberStatus_thinking: '思考中',
         memberStatus_running_tool: '使用工具',
@@ -282,14 +280,11 @@ window.__ModuleLoader__.load({
         queueOrder: '排队中（等待 {waitingOn}，位置 {position}）',
         queuedTurns: '排队中的轮次',
         cancelQueued: '取消排队',
-        recentTurns: '执行记录',
         retryTurn: '重试执行轮',
         retryTurnHint: '复用原目标/模式/任务文本',
         failedTitle: '执行失败/取消',
         logPath: '日志：logs/{memberId}.log',
         approval: '审批',
-        approvals: '审批',
-        approvalPending: '待审批',
         approvalAllowOnce: '批准一次',
         approvalReject: '拒绝',
         approvalCountdown: '剩余 {time}',
@@ -315,10 +310,7 @@ window.__ModuleLoader__.load({
         tabsHandoff: '移交',
         panelToggle: '收起侧栏',
         panelToggleOpen: '显示侧栏',
-        leftToggle: '房间列表',
         memberCount: '{count} 名成员',
-        rev: '修订 v{rev}',
-        created_at: '创建于 {time}',
         roomMeta: '修订 v{rev} · 创建于 {time}',
         prompt: '输入',
         err_UNKNOWN: '请求失败',
@@ -355,7 +347,6 @@ window.__ModuleLoader__.load({
       },
       en: {
         panel: 'Group Chat',
-        title: 'Agent Hub Group Chat',
         workspace: 'Workspace',
         workspaces: 'Workspaces',
         noWorkspaces: 'No workspace is available. Open a workspace in DSH and try again.',
@@ -369,11 +360,7 @@ window.__ModuleLoader__.load({
         cancel: 'Cancel',
         confirm: 'Confirm',
         save: 'Save',
-        close: 'Close',
-        retry: 'Retry',
-        refresh: 'Refresh',
         copy: 'Copy',
-        copied: 'Copied',
         rooms: 'Rooms',
         noRooms: 'No rooms in this workspace',
         staleRooms: 'Read-only / stale rooms',
@@ -386,7 +373,6 @@ window.__ModuleLoader__.load({
         memberName: 'Name',
         roleTag: 'Role tag',
         roleTagPlaceholder: 'e.g. architect, implementer',
-        roleTagNone: 'No role tag',
         definition: 'Definition',
         model: 'Model',
         defaultModel: 'Default (inherit setting)',
@@ -403,6 +389,7 @@ window.__ModuleLoader__.load({
         edit: 'Edit',
         memberAdded: 'Member added',
         memberUpdated: 'Member updated',
+        memberEditKeepHint: 'Name, role tag and persona left empty keep their current values; choose the default model to clear it.',
         memberRemoved: 'Member removed',
         memberDisconnected: 'Member disconnected',
         confirmRemoveMember: 'Remove member "{name}"?',
@@ -413,7 +400,6 @@ window.__ModuleLoader__.load({
         confirmDeleteRoomBody: 'This removes the room and its messages, members, turns, approvals and handoff history. This cannot be undone.',
         renameRoom: 'Rename room',
         deleteRoom: 'Delete room',
-        settings: 'Settings',
         executionMode: 'Execution mode',
         modeSerial: 'Serial',
         modeParallel: 'Parallel',
@@ -425,10 +411,8 @@ window.__ModuleLoader__.load({
         homeScopeRoom: 'Per room',
         saveSettings: 'Save settings',
         settingsSaved: 'Settings saved',
-        definitions: 'Definitions',
         definitionsReadOnly: 'Read-only (edit definitions.json and restart to change)',
         type: 'Type',
-        description: 'Description',
         defaultTier: 'Default tier',
         supportedTiers: 'Supported tiers',
         probe: 'Probe',
@@ -443,7 +427,6 @@ window.__ModuleLoader__.load({
         probeHint: 'Login hint: {hint}',
         probeCommand: 'Command: {command}',
         probeErrorText: 'Reason: {error}',
-        probeUnavailable: 'Probe is only available for ACP definitions',
         handoff: 'Handoff',
         handoffTitle: 'Title',
         handoffBody: 'Body',
@@ -478,14 +461,17 @@ window.__ModuleLoader__.load({
         integrityTitle: 'Member definitions integrity',
         staleBanner: 'Read-only: {message}',
         staleMissingDir: 'Workspace directory is missing; the room is read-only',
+        staleMissingDirHint: 'Restore the workspace path with the same workspaceId; the next check clears the read-only state automatically.',
+        staleWorkspaces: 'Stale workspaces',
+        reprobe: 'Probe again',
         staleDeleted: 'Workspace was deleted; the room is read-only',
         staleCorrupt: 'Room data is damaged; loaded read-only',
-        staleLocked: 'Data directory is locked by another instance',
         readonlyHint: 'Read-only mode: sending, executing, approving and member changes are disabled.',
         connectionLost: 'Connection lost, retrying…',
         bootError: 'Cannot reach Agent Hub API: {message}',
         viewError: 'Cannot load room: {message}',
         loadMore: 'Load earlier',
+        loadMorePartial: 'Loaded through seq {seq}; click Load earlier again to continue filling in.',
         loadingMore: 'Loading…',
         taskLabel: 'Task text (editable before execution)',
         taskPlaceholder: 'Defaults to the most recent user message',
@@ -497,12 +483,10 @@ window.__ModuleLoader__.load({
         executing: 'Executing…',
         stop: 'Stop',
         stopAll: 'Stop all',
-        stopping: 'Stopping…',
         targets: 'Targets',
         targetsHint: 'Choose members to run this turn',
         noTargets: 'Select at least one target member',
         mentionPick: 'Pick a member to mention',
-        mentionNone: 'No matching member',
         mentionRemove: 'Remove mention',
         you: 'You',
         system: 'System',
@@ -510,12 +494,6 @@ window.__ModuleLoader__.load({
         activityRunningTool: '{name} is using a tool…',
         activityWaitingApproval: '{name} is waiting for approval…',
         activityError: '{name} error: {error}',
-        status_idle: 'Idle',
-        status_thinking: 'Thinking',
-        status_runningTool: 'Using tool',
-        status_waitingApproval: 'Waiting approval',
-        status_offline: 'Offline',
-        status_error: 'Error',
         memberStatus_idle: 'Idle',
         memberStatus_thinking: 'Thinking',
         memberStatus_running_tool: 'Using tool',
@@ -530,14 +508,11 @@ window.__ModuleLoader__.load({
         queueOrder: 'Queued (waiting {waitingOn}, position {position})',
         queuedTurns: 'Queued turns',
         cancelQueued: 'Cancel queued',
-        recentTurns: 'Execution log',
         retryTurn: 'Retry turn',
         retryTurnHint: 'Reuse original targets/mode/task text',
         failedTitle: 'Failed/cancelled turn',
         logPath: 'Log: logs/{memberId}.log',
         approval: 'Approval',
-        approvals: 'Approvals',
-        approvalPending: 'Pending',
         approvalAllowOnce: 'Allow once',
         approvalReject: 'Reject',
         approvalCountdown: '{time} left',
@@ -563,10 +538,7 @@ window.__ModuleLoader__.load({
         tabsHandoff: 'Handoff',
         panelToggle: 'Hide side panel',
         panelToggleOpen: 'Show side panel',
-        leftToggle: 'Room list',
         memberCount: '{count} members',
-        rev: 'rev {rev}',
-        created_at: 'Created {time}',
         roomMeta: 'rev {rev} · created {time}',
         prompt: 'Input',
         err_UNKNOWN: 'Request failed',
@@ -882,6 +854,7 @@ window.__ModuleLoader__.load({
         }))),
       def ? h('div', { style: { fontSize: 12, color: COLORS.secondary } },
         (def.description ? def.description + ' ' : '') + (def.type === 'acp' ? 'ACP: ' + (def.acp && def.acp.command ? def.acp.command : '') : 'DSH agent preset: ' + (def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member'))) : null,
+      isEdit ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('memberEditKeepHint')) : null,
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('memberName')),
         h('input', { value: name, style: STYLES.input, placeholder: def ? (def.displayName || def.id) : '', onChange: function (event) { setName(event.target.value) } })),
@@ -934,7 +907,7 @@ window.__ModuleLoader__.load({
                 def.type === 'acp' ? h(Btn, {
                   disabled: busy || !canProbe,
                   onClick: function () { onProbe(def) },
-                }, result ? t('probe') : t('probe')) : null)),
+                }, busy ? t('probing') : (result ? t('reprobe') : t('probe'))) : null)),
             h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, def.id),
             def.description ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, def.description) : null,
             h('div', { style: { fontSize: 12, color: COLORS.secondary } },
@@ -1061,10 +1034,11 @@ window.__ModuleLoader__.load({
       const [mode, setMode] = useState('new')
       const [sessionId, setSessionId] = useState('')
       const [preset, setPreset] = useState('')
-      const [presetConfirmed, setPresetConfirmed] = useState(false)
+      const [confirmedPreset, setConfirmedPreset] = useState(undefined)
 
       useEffect(function () {
         if (!targetsData) return
+        setConfirmedPreset(undefined)
         setPreset(function (prev) { return prev || targetsData.defaultAgentPreset || '' })
         setSessionId(function (prev) {
           if (prev && targetsData.targets && targetsData.targets.some(function (item) { return item.sessionId === prev })) return prev
@@ -1073,7 +1047,7 @@ window.__ModuleLoader__.load({
       }, [targetsData])
 
       useEffect(function () {
-        setTitle(''); setBody(''); setPresetConfirmed(false); setMode('new')
+        setTitle(''); setBody(''); setConfirmedPreset(undefined); setMode('new')
         setPreset(''); setSessionId('')
       }, [roomId])
 
@@ -1098,6 +1072,8 @@ window.__ModuleLoader__.load({
           if (preset) target.agentPreset = preset
           if (actualPreset) target.acknowledgedAgentPreset = actualPreset
         }
+        if (confirmedPreset === undefined || confirmedPreset !== (actualPreset || '')) { onSend(null, 'preset'); return }
+        if (confirmedPreset) target.acknowledgedAgentPreset = confirmedPreset
         onSend({ title: title.trim(), body, target })
       }
 
@@ -1105,13 +1081,13 @@ window.__ModuleLoader__.load({
         targets.length === 0 && mode === 'existing'
           ? h('div', { style: { fontSize: 12, color: COLORS.warn } }, t('handoffNoTargets')) : null,
         h('div', { style: STYLES.label }, t('handoffTarget')),
-        h('select', { value: mode, style: STYLES.input, onChange: function (event) { setMode(event.target.value); setPresetConfirmed(false) } },
+        h('select', { value: mode, style: STYLES.input, onChange: function (event) { setMode(event.target.value); setConfirmedPreset(undefined) } },
           h('option', { value: 'new' }, t('handoffTargetNew')),
           h('option', { value: 'existing' }, t('handoffTargetExisting'))),
         mode === 'existing'
           ? h('div', { style: STYLES.col },
             h('div', { style: STYLES.label }, t('handoffSession')),
-            h('select', { value: sessionId, style: STYLES.input, disabled: targets.length === 0, onChange: function (event) { setSessionId(event.target.value); setPresetConfirmed(false) } },
+            h('select', { value: sessionId, style: STYLES.input, disabled: targets.length === 0, onChange: function (event) { setSessionId(event.target.value); setConfirmedPreset(undefined) } },
               targets.length === 0
                 ? h('option', { value: '' }, t('handoffNoTargets'))
                 : targets.map(function (item) {
@@ -1121,7 +1097,7 @@ window.__ModuleLoader__.load({
               t('handoffPreset') + ': ' + (actualPreset || t('handoffDefaultPreset'))))
           : h('div', { style: STYLES.col },
             h('div', { style: STYLES.label }, t('handoffPreset')),
-            h('select', { value: preset, style: STYLES.input, onChange: function (event) { setPreset(event.target.value); setPresetConfirmed(false) } },
+            h('select', { value: preset, style: STYLES.input, onChange: function (event) { setPreset(event.target.value); setConfirmedPreset(undefined) } },
               h('option', { value: '' }, t('handoffDefaultPreset') + (defaultPreset ? ' (' + defaultPreset + ')' : '')),
               presets.map(function (item) {
                 const id = typeof item === 'string' ? item : (item && (item.id || item.name)) || ''
@@ -1132,7 +1108,11 @@ window.__ModuleLoader__.load({
         (mode === 'existing' && !actualPreset)
           ? h('div', { style: { fontSize: 12, color: COLORS.warn } }, t('presetUnknown'))
           : h('label', { style: { ...STYLES.row, fontSize: 12, color: COLORS.secondary, cursor: 'pointer' } },
-            h('input', { type: 'checkbox', checked: presetConfirmed, onChange: function (event) { setPresetConfirmed(event.target.checked) } }),
+            h('input', {
+              type: 'checkbox',
+              checked: confirmedPreset !== undefined && confirmedPreset === (actualPreset || ''),
+              onChange: function (event) { setConfirmedPreset(event.target.checked ? (actualPreset || '') : undefined) },
+            }),
             t('handoffConfirmPreset')),
         h('div', { style: STYLES.col },
           h('div', { style: STYLES.label }, t('handoffTitle')),
@@ -1141,7 +1121,7 @@ window.__ModuleLoader__.load({
           h('div', { style: STYLES.label }, t('handoffBody')),
           h('textarea', { rows: 5, value: body, style: STYLES.textarea, onChange: function (event) { setBody(event.target.value) } })),
         h(Btn, {
-          kind: 'primary', disabled: busy || !canWrite || !presetConfirmed || !title.trim() || !body.trim() || (mode === 'existing' && (!sessionId || !actualPreset)),
+          kind: 'primary', disabled: busy || !canWrite || confirmedPreset === undefined || confirmedPreset !== (actualPreset || '') || !title.trim() || !body.trim() || (mode === 'existing' && (!sessionId || !actualPreset)),
           onClick: submit, 'data-testid': 'handoff-submit',
         }, t('handoffSubmit')))
     }
@@ -1164,7 +1144,7 @@ window.__ModuleLoader__.load({
         approval.toolName ? h('div', { style: { fontSize: 12 } }, T('approvalTool', { name: approval.toolName })) : null,
         approval.description ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('approvalDescription', { text: approval.description })) : null,
         approval.source ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, T('approvalSource', { source: approval.source === 'acp' ? 'ACP' : 'DSH' })) : null,
-        approval.decision ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('approvalStatus_' + (approval.status === 'allowed' ? 'allowed' : 'rejected'))) : null,
+        approval.decision ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('approvalStatus_' + approval.status)) : null,
         approval.decidedBy ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, T('approvalDecidedBy', { by: t('decidedBy_' + approval.decidedBy) })) : null,
         pending && !expired
           ? h('div', { style: { ...STYLES.row, marginTop: 4 } },
@@ -1175,11 +1155,11 @@ window.__ModuleLoader__.load({
               onClick: function () { onDecide(approval.id, 'allow-once') },
               'data-testid': 'approval-allow-' + approval.id,
             }, allowOption.label || t('approvalAllowOnce')) : null) : null,
-            canWrite ? (rejectOption ? h(Btn, {
+            canWrite ? (rejectOption || allowOption ? h(Btn, {
               kind: 'danger', disabled: busy,
               onClick: function () { onDecide(approval.id, 'reject') },
               'data-testid': 'approval-reject-' + approval.id,
-            }, rejectOption.label || t('approvalReject')) : null) : null)
+            }, rejectOption ? (rejectOption.label || t('approvalReject')) : t('approvalReject')) : null) : null)
           : null)
     }
 
@@ -1208,10 +1188,12 @@ window.__ModuleLoader__.load({
       const [dialog, setDialog] = useState(null)
       const [toast, setToast] = useState(null)
       const [busy, setBusy] = useState(false)
+      const actionBusyRef = useRef(false)
       const [pollEpoch, setPollEpoch] = useState(0)
       const [bootEpoch, setBootEpoch] = useState(0)
       const [handoffTargets, setHandoffTargets] = useState(null)
       const [loadMoreBusy, setLoadMoreBusy] = useState(false)
+      const [loadMorePartial, setLoadMorePartial] = useState(null)
       const [probeResults, setProbeResults] = useState({})
       const [probeBusyId, setProbeBusyId] = useState(null)
 
@@ -1344,10 +1326,10 @@ window.__ModuleLoader__.load({
             const durable = cur && Array.isArray(cur.messages) ? cur.messages.filter(function (item) { return !item.optimistic }) : []
             if (cur && durable.length > 0) {
               const lastSeq = durable.reduce(function (max, item) { return Math.max(max, typeof item.seq === 'number' ? item.seq : 0) }, 0)
-              data = await apiCall('GET', '/rooms/' + roomId + '?sinceSeq=' + lastSeq + '&limit=500')
+              data = await apiCall('GET', '/rooms/' + pathId(roomId) + '?sinceSeq=' + lastSeq + '&limit=500')
               incremental = true
             } else {
-              data = await apiCall('GET', '/rooms/' + roomId + '?limit=200')
+              data = await apiCall('GET', '/rooms/' + pathId(roomId) + '?limit=200')
             }
             if (cancelled) return
             setPollError(false)
@@ -1363,7 +1345,7 @@ window.__ModuleLoader__.load({
                 for (const item of base) byId.set(item.id, item)
                 for (const item of incoming) byId.set(item.id, item)
                 const merged = Array.from(byId.values()).sort(function (a, b) { return a.seq - b.seq })
-                return Object.assign({}, data, { messages: merged, hasMore: prev.hasMore })
+                return Object.assign({}, data, { messages: merged, hasMore: !!(data.hasMore || prev.hasMore) })
               }
               const optimistic = prevMessages.filter(function (item) {
                 return item.optimistic && !(Array.isArray(data.messages) && data.messages.some(function (x) { return x.requestId && x.requestId === item.requestId }))
@@ -1375,7 +1357,7 @@ window.__ModuleLoader__.load({
             })
           } catch (err) {
             if (cancelled) return
-            if (err && err.status === 404) setViewError(err)
+            if (err && err.status === 404) { setViewError(err); setView(null); setRoomId(''); setPollError(false); return }
             else setPollError(true)
           }
           schedule()
@@ -1423,7 +1405,7 @@ window.__ModuleLoader__.load({
       useEffect(function () {
         if (!roomId || rightTab !== 'handoff' || !rightOpen) return undefined
         let cancelled = false
-        apiCall('GET', '/rooms/' + roomId + '/handoff-targets')
+        apiCall('GET', '/rooms/' + pathId(roomId) + '/handoff-targets')
           .then(function (data) { if (!cancelled) setHandoffTargets(data) })
           .catch(function (err) { if (!cancelled) notifyError(err) })
         return function () { cancelled = true }
@@ -1455,6 +1437,7 @@ window.__ModuleLoader__.load({
       const workspace = workspaces.find(function (w) { return w.id === workspaceId }) || null
       const workspaceOk = workspace && workspace.status === 'ok'
       const workspaceRooms = rooms.filter(function (r) { return r.workspaceId === workspaceId && !r.readonly && !r.stale })
+      const staleForWorkspace = staleRooms.filter(function (s) { return s.workspaceId === workspaceId })
       const validWorkspaces = workspaces.filter(function (w) { return w.status === 'ok' })
       const missingWorkspaces = workspaces.filter(function (w) { return w.status !== 'ok' })
       const writableWorkspaceIds = {}
@@ -1466,6 +1449,7 @@ window.__ModuleLoader__.load({
         const inWs = rooms.filter(function (r) { return r.workspaceId === id })
         setRoomId(inWs.length > 0 ? inWs[0].id : '')
         setView(null); setViewError(null); setPollError(false)
+        setHandoffTargets(null); setProbeResults({}); setTargets([])
       }
       function openRoom(id) {
         if (id === roomId) return
@@ -1487,14 +1471,14 @@ window.__ModuleLoader__.load({
         if (!room) return
         const title = await ask({ type: 'prompt', title: t('renameRoom'), label: t('roomTitle'), initial: room.title || '', placeholder: t('roomTitlePlaceholder'), confirmLabel: t('save') })
         if (!title) return
-        try { await apiCall('PATCH', '/rooms/' + roomId, { title: title }); kick(); refreshBoot() } catch (err) { notifyError(err) }
+        try { await apiCall('PATCH', '/rooms/' + pathId(roomId), { title: title }); kick(); refreshBoot() } catch (err) { notifyError(err) }
       }
       async function deleteRoomAction() {
         if (!room) return
         const ok = await ask({ type: 'confirm', title: t('deleteRoom'), message: T('confirmDeleteRoom', { title: room.title }) + '\n' + t('confirmDeleteRoomBody'), confirmLabel: t('delete'), danger: true })
         if (!ok) return
         try {
-          await apiCall('DELETE', '/rooms/' + roomId, { requestId: newId() })
+          await apiCall('DELETE', '/rooms/' + pathId(roomId), { requestId: newId() })
           const inWs = rooms.filter(function (r) { return r.workspaceId === workspaceId && r.id !== roomId })
           setRoomId(inWs.length > 0 ? inWs[0].id : '')
           setView(null)
@@ -1518,7 +1502,7 @@ window.__ModuleLoader__.load({
         })
         if (!ok) return false
         try {
-          await apiCall('POST', '/rooms/' + rid + '/risk-confirmations', scope === 'acp'
+          await apiCall('POST', '/rooms/' + pathId(rid) + '/risk-confirmations', scope === 'acp'
             ? { kind: 'acp', definitionId: details.definitionId, requestId: newId() }
             : { kind: 'parallel', requestId: newId() })
           return true
@@ -1533,13 +1517,13 @@ window.__ModuleLoader__.load({
           if (!ok) return
         }
         try {
-          await apiCall('PATCH', '/rooms/' + roomId, { settings: { executionMode: next } })
+          await apiCall('PATCH', '/rooms/' + pathId(roomId), { settings: { executionMode: next } })
           kick()
         } catch (err) {
           if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'parallel') {
             const ok = await confirmRisk({ scope: 'parallel' })
             if (ok) {
-              try { await apiCall('PATCH', '/rooms/' + roomId, { settings: { executionMode: 'parallel' } }); kick() } catch (e2) { notifyError(e2) }
+              try { await apiCall('PATCH', '/rooms/' + pathId(roomId), { settings: { executionMode: 'parallel' } }); kick() } catch (e2) { notifyError(e2) }
             } else notifyError(err)
           } else notifyError(err)
         }
@@ -1547,11 +1531,12 @@ window.__ModuleLoader__.load({
       async function doStop(turnId) {
         if (!roomId) return
         try {
-          await apiCall('POST', '/rooms/' + roomId + '/stop', Object.assign(turnId ? { turnId: turnId } : {}, { requestId: newId() }))
+          await apiCall('POST', '/rooms/' + pathId(roomId) + '/stop', Object.assign(turnId ? { turnId: turnId } : {}, { requestId: newId() }))
           kick()
         } catch (err) { notifyError(err); kick() }
       }
       async function sendMessage() {
+        if (actionBusyRef.current) return
         const text = composer.trim()
         if (!text || !roomId || !canWrite) return
         const body = { text: text, requestId: newId() }
@@ -1572,9 +1557,10 @@ window.__ModuleLoader__.load({
             createdAt: new Date().toISOString(), requestId: body.requestId, optimistic: true,
           }]) })
         })
+        actionBusyRef.current = true
         setBusy(true)
         try {
-          const res = await apiCall('POST', '/rooms/' + rid + '/messages', body)
+          const res = await apiCall('POST', '/rooms/' + pathId(rid) + '/messages', body)
           setView(function (prev) {
             if (!prev || !prev.room || prev.room.id !== rid) return prev
             const rest = (Array.isArray(prev.messages) ? prev.messages : []).filter(function (item) { return item.id !== optimisticId })
@@ -1597,9 +1583,10 @@ window.__ModuleLoader__.load({
             return Object.assign({}, prev, { messages: (Array.isArray(prev.messages) ? prev.messages : []).filter(function (item) { return item.id !== optimisticId }) })
           })
           notifyError(err); kick()
-        } finally { setBusy(false) }
+        } finally { actionBusyRef.current = false; setBusy(false) }
       }
       async function executeTurn(override) {
+        if (actionBusyRef.current) return
         if (!roomId || !canWrite) return
         const isRetry = !!(override && override.retry)
         const targetMemberIds = isRetry
@@ -1609,13 +1596,14 @@ window.__ModuleLoader__.load({
         const mode = isRetry
           ? (override.turn.mode === 'parallel' ? 'parallel' : 'serial')
           : (room.settings && room.settings.executionMode === 'parallel' ? 'parallel' : 'serial')
-        const text = isRetry ? (override.turn.taskText || '') : (taskText.trim() && taskText.trim() !== lastUserText ? taskText.trim() : '')
+        const text = isRetry ? (override.turn.taskText || '') : (taskText.trim() && taskText.trim() !== lastUserText.trim() ? taskText.trim() : '')
         const run = function () {
           const body = { kind: 'execution', targetMemberIds: targetMemberIds, mode: mode, requestId: newId() }
           if (text) body.text = text
           if (isRetry) body.taskSource = 'retry'
-          return apiCall('POST', '/rooms/' + roomId + '/turns', body)
+          return apiCall('POST', '/rooms/' + pathId(roomId) + '/turns', body)
         }
+        actionBusyRef.current = true
         setBusy(true)
         try {
           await run()
@@ -1628,13 +1616,13 @@ window.__ModuleLoader__.load({
               try { await run(); if (!isRetry) setTaskDirty(false); kick() } catch (e2) { notifyError(e2) }
             } else notifyError(err)
           } else notifyError(err)
-        } finally { setBusy(false) }
+        } finally { actionBusyRef.current = false; setBusy(false) }
       }
       async function decideApproval(id, decision) {
         if (!roomId || !canWrite) return
         setBusy(true)
         try {
-          await apiCall('POST', '/rooms/' + roomId + '/approvals/' + id, { decision: decision, requestId: newId() })
+          await apiCall('POST', '/rooms/' + pathId(roomId) + '/approvals/' + pathId(id), { decision: decision, requestId: newId() })
           kick()
         } catch (err) { notifyError(err); kick() } finally { setBusy(false) }
       }
@@ -1644,7 +1632,7 @@ window.__ModuleLoader__.load({
         if (!values) return
         const attempt = function () {
           const payload = Object.assign({}, values, { requestId: newId() })
-          return apiCall('POST', '/rooms/' + roomId + '/members', payload)
+          return apiCall('POST', '/rooms/' + pathId(roomId) + '/members', payload)
         }
         setBusy(true)
         try {
@@ -1665,7 +1653,7 @@ window.__ModuleLoader__.load({
         if (!values) return
         setBusy(true)
         try {
-          await apiCall('PATCH', '/rooms/' + roomId + '/members/' + member.id, values)
+          await apiCall('PATCH', '/rooms/' + pathId(roomId) + '/members/' + pathId(member.id), values)
           notify('ok', t('memberUpdated')); kick()
         } catch (err) { notifyError(err) } finally { setBusy(false) }
       }
@@ -1675,7 +1663,7 @@ window.__ModuleLoader__.load({
         if (!ok) return
         setBusy(true)
         try {
-          await apiCall('DELETE', '/rooms/' + roomId + '/members/' + member.id, { requestId: newId() })
+          await apiCall('DELETE', '/rooms/' + pathId(roomId) + '/members/' + pathId(member.id), { requestId: newId() })
           notify('ok', t('memberRemoved')); kick()
         } catch (err) { notifyError(err) } finally { setBusy(false) }
       }
@@ -1687,7 +1675,7 @@ window.__ModuleLoader__.load({
         if (!ok) return
         setBusy(true)
         try {
-          await apiCall('POST', '/rooms/' + roomId + '/members/' + member.id + '/disconnect', { requestId: newId() })
+          await apiCall('POST', '/rooms/' + pathId(roomId) + '/members/' + pathId(member.id) + '/disconnect', { requestId: newId() })
           notify('ok', t('memberDisconnected')); kick()
         } catch (err) { notifyError(err) } finally { setBusy(false) }
       }
@@ -1703,13 +1691,13 @@ window.__ModuleLoader__.load({
               if (!confirmed) { setBusy(false); return }
             }
           }
-          await apiCall('PATCH', '/rooms/' + roomId, { settings: settingsPatch })
+          await apiCall('PATCH', '/rooms/' + pathId(roomId), { settings: settingsPatch })
           notify('ok', t('settingsSaved')); kick()
         } catch (err) {
           if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'parallel') {
             const confirmed = await confirmRisk({ scope: 'parallel' })
             if (confirmed) {
-              try { await apiCall('PATCH', '/rooms/' + roomId, { settings: settingsPatch }); kick() } catch (e2) { notifyError(e2) }
+              try { await apiCall('PATCH', '/rooms/' + pathId(roomId), { settings: settingsPatch }); kick() } catch (e2) { notifyError(e2) }
             } else notifyError(err)
           } else notifyError(err)
         } finally { setBusy(false) }
@@ -1718,7 +1706,7 @@ window.__ModuleLoader__.load({
         if (probeBusyId) return
         setProbeBusyId(def.id)
         try {
-          const res = await apiCall('POST', '/definitions/' + encodeURIComponent(def.id) + '/probe', { requestId: newId() })
+          const res = await apiCall('POST', '/definitions/' + pathId(def.id) + '/probe', { requestId: newId() })
           setProbeResults(function (prev) { return Object.assign({}, prev, { [def.id]: res }) })
         } catch (err) { notifyError(err) } finally { setProbeBusyId(null) }
       }
@@ -1726,6 +1714,7 @@ window.__ModuleLoader__.load({
         if (errorKind) {
           if (errorKind === 'title') notify('error', t('handoffTitleRequired'))
           else if (errorKind === 'body') notify('error', t('handoffBodyRequired'))
+          else if (errorKind === 'preset') notify('error', t('err_PRESET_CONFIRM_REQUIRED'))
           else notify('error', t('handoffNeedTarget'))
           return
         }
@@ -1739,7 +1728,7 @@ window.__ModuleLoader__.load({
           kick()
         }
         try {
-          settle(await apiCall('POST', '/rooms/' + roomId + '/handoffs', payload))
+          settle(await apiCall('POST', '/rooms/' + pathId(roomId) + '/handoffs', payload))
         } catch (err) {
           if (err && err.code === 'PRESET_CONFIRM_REQUIRED' && err.details) {
             const preset = err.details.preset
@@ -1748,7 +1737,7 @@ window.__ModuleLoader__.load({
               if (ok) {
                 const target = Object.assign({}, values.target, { acknowledgedAgentPreset: preset })
                 try {
-                  settle(await apiCall('POST', '/rooms/' + roomId + '/handoffs', Object.assign({}, values, { target: target, requestId: newId() })))
+                  settle(await apiCall('POST', '/rooms/' + pathId(roomId) + '/handoffs', Object.assign({}, values, { target: target, requestId: newId() })))
                 } catch (e2) { notifyError(e2); kick() }
               }
             } else notify('error', t('presetUnknown'))
@@ -1772,7 +1761,7 @@ window.__ModuleLoader__.load({
           let seq = earlierRef.current.cursor
           let reached = false
           for (let i = 0; i < 20; i++) {
-            const data = await apiCall('GET', '/rooms/' + roomId + '?sinceSeq=' + seq + '&limit=500')
+            const data = await apiCall('GET', '/rooms/' + pathId(roomId) + '?sinceSeq=' + seq + '&limit=500')
             const list = Array.isArray(data.messages) ? data.messages : []
             collected.push.apply(collected, list)
             const last = list.reduce(function (max, item) { return Math.max(max, item.seq) }, seq)
@@ -1781,6 +1770,7 @@ window.__ModuleLoader__.load({
           }
           earlierRef.current.cursor = reached ? 0 : seq
           if (reached) earlierRef.current.anchor = 0
+          setLoadMorePartial(reached ? null : seq)
           setView(function (prev) {
             if (!prev || !prev.room || prev.room.id !== roomId) return prev
             const byId = new Map()
@@ -1843,7 +1833,7 @@ window.__ModuleLoader__.load({
         banners.push(h(Banner, { key: 'startup-warnings', kind: 'warn' },
           t('startupWarnings') + ':\n' + boot.startupWarnings.join('\n')))
       }
-      if (boot && boot.integrity && boot.integrity.status !== 'ok') {
+      if (boot && boot.integrity && boot.integrity.status !== 'ok' && boot.integrity.status !== 'first-load') {
         const st = boot.integrity
         banners.push(h(Banner, { key: 'integrity', kind: st.paused ? 'error' : 'warn' },
           t('integrityTitle') + ': ' + st.status + (st.message ? ' — ' + st.message : '')))
@@ -1853,7 +1843,7 @@ window.__ModuleLoader__.load({
       }
       if (readonly) {
         banners.push(h(Banner, { key: 'readonly', kind: 'warn' },
-          T('staleBanner', { message: readonly.message || ('reason: ' + readonly.reason) }) + '\n' + t('readonlyHint')))
+          T('staleBanner', { message: readonly.message || ('reason: ' + readonly.reason) }) + (readonly.reason === 'missing-dir' ? '\n' + t('staleMissingDirHint') : '') + '\n' + t('readonlyHint')))
       }
       if (viewError) {
         banners.push(h(Banner, { key: 'view-error', kind: 'error' }, T('viewError', { message: errText(viewError) })))
@@ -1870,7 +1860,7 @@ window.__ModuleLoader__.load({
           validWorkspaces.length > 0 ? h('optgroup', { label: t('workspaces') }, validWorkspaces.map(function (w) {
             return h('option', { key: w.id, value: w.id }, w.title + (w.status === 'ok' ? '' : ' [' + w.status + ']'))
           })) : null,
-          missingWorkspaces.length > 0 ? h('optgroup', { label: t('staleRooms') }, missingWorkspaces.map(function (w) {
+          missingWorkspaces.length > 0 ? h('optgroup', { label: t('staleWorkspaces') }, missingWorkspaces.map(function (w) {
             return h('option', { key: w.id, value: w.id, disabled: true }, w.title + ' [' + w.status + ']')
           })) : null)),
         h('span', { key: 'spacer', style: { flex: 1 } }),
@@ -1926,10 +1916,10 @@ window.__ModuleLoader__.load({
             h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.title),
             h('span', { style: { fontSize: 10, color: COLORS.tertiary, flexShrink: 0 } }, fmtTime(r.updatedAt)))
           }),
-          staleRooms.length > 0
+          staleForWorkspace.length > 0
             ? h('div', { style: { marginTop: 8, fontSize: 11, color: COLORS.secondary } }, t('staleRooms'))
             : null,
-          staleRooms.map(function (s) {
+          staleForWorkspace.map(function (s) {
             const active = s.roomId === roomId
             const label = s.reason === 'missing-dir' ? t('staleMissingDir')
               : s.reason === 'deleted' ? t('staleDeleted')
@@ -1951,8 +1941,9 @@ window.__ModuleLoader__.load({
         messageNodes.push(h('div', { key: 'empty-messages', style: STYLES.systemRow }, t('noMessages')))
       }
       if (view && view.hasMore && messages.length > 0) {
-        messageNodes.push(h('div', { key: 'load-more', style: { display: 'flex', justifyContent: 'center' } },
-          h(Btn, { disabled: loadMoreBusy, onClick: loadEarlier, 'data-testid': 'load-earlier' }, loadMoreBusy ? t('loadingMore') : t('loadMore'))))
+        messageNodes.push(h('div', { key: 'load-more', style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 } },
+          h(Btn, { disabled: loadMoreBusy, onClick: loadEarlier, 'data-testid': 'load-earlier' }, loadMoreBusy ? t('loadingMore') : t('loadMore')),
+          loadMorePartial !== null ? h('span', { style: { fontSize: 11, color: COLORS.tertiary } }, T('loadMorePartial', { seq: loadMorePartial })) : null))
       }
       messages.forEach(function (m) {
         if (m.kind === 'system') {

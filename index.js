@@ -2,9 +2,9 @@
  * DSH Agent Hub — Host plugin entry.
  *
  * Registers `/agent-hub/*` HTTP routes, initializes the persistence layer and
- * wires definitions integrity, ACP probing and handoff services. The client
- * panel itself belongs to a later milestone; this file is the complete M1 host
- * surface (Linux only).
+ * wires definitions integrity, ACP probing and handoff services. The M2 web
+ * client panel lives in `client.js`; this file is the full host surface
+ * (Linux only).
  */
 import { Config, resolveConfig } from './lib/config.js'
 import { DefinitionsManager } from './lib/definitions.js'
