@@ -1,15 +1,2244 @@
-/**
- * DSH Agent Hub — Client plugin shell (M1).
+/*
+ * DSH Agent Hub — M2 Web client.
  *
- * The panel, sidebar entry and all UI arrive in M2. This shell only registers
- * a valid client module so the package installs cleanly as a bundle.
+ * Registers a sidebar entry (`sidebar.panellist`) and the keyed `main` panel
+ * ("agent-hub") and renders the full M2 group-chat UI: workspace chooser, room
+ * list, message stream, composer, member management, settings, read-only
+ * definitions, approvals, handoff and risk confirmations.
+ *
+ * Loaded through window.__ModuleLoader__.load; React comes from the browser
+ * module table (require('react')), never a bundled copy. All user content is
+ * rendered as React text nodes (never innerHTML), so no raw HTML can execute.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-plugin-agent-hub',
-  factory() {
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+    const { useState, useEffect, useRef, useCallback } = React
+    const NS = 'agent-hub'
+    const PANEL_ID = 'agent-hub'
+    const API = '/agent-hub/api'
+
+    // ---------- pure helpers ----------
+
+    function newId() {
+      try {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+      } catch {
+        // fall through to fallback id
+      }
+      return 'req-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10)
+    }
+
+    function fmt(text, params) {
+      if (typeof text !== 'string') return ''
+      if (!params) return text
+      return text.replace(/\{(\w+)\}/g, function (_, key) {
+        return params[key] === undefined || params[key] === null ? '' : String(params[key])
+      })
+    }
+
+    async function apiCall(method, path, body) {
+      const init = {
+        method,
+        credentials: 'same-origin',
+        headers: { accept: 'application/json' },
+      }
+      if (body !== undefined) {
+        init.headers['content-type'] = 'application/json'
+        init.body = JSON.stringify(body)
+      }
+      let res
+      try {
+        res = await fetch(API + path, init)
+      } catch (cause) {
+        const err = new Error('network')
+        err.code = 'NETWORK'
+        err.cause = cause
+        throw err
+      }
+      let payload = null
+      try { payload = await res.json() } catch { payload = null }
+      if (!res.ok || !payload || payload.ok !== true) {
+        const info = (payload && payload.error) || {}
+        const err = new Error(typeof info.message === 'string' && info.message.length > 0 ? info.message : ('HTTP ' + res.status))
+        err.code = typeof info.code === 'string' ? info.code : ('HTTP_' + res.status)
+        err.details = info.details
+        err.status = res.status
+        throw err
+      }
+      return payload.data
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return ''
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return ''
+      const pad = function (n) { return String(n).padStart(2, '0') }
+      const now = new Date()
+      const sameDay = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+      const time = pad(date.getHours()) + ':' + pad(date.getMinutes())
+      return sameDay ? time : (date.getMonth() + 1) + '/' + date.getDate() + ' ' + time
+    }
+
+    function countdown(expiresAt, nowMs) {
+      const ms = Date.parse(expiresAt)
+      if (Number.isNaN(ms)) return '0:00'
+      const left = Math.max(0, Math.ceil((ms - nowMs) / 1000))
+      const m = Math.floor(left / 60)
+      const s = left % 60
+      return m + ':' + String(s).padStart(2, '0')
+    }
+
+    function copyText(text) {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          return navigator.clipboard.writeText(text).catch(function () {})
+        }
+      } catch {
+        // ignore
+      }
+      return Promise.resolve()
+    }
+
+    // ---------- i18n ----------
+
+    const MESSAGES = {
+      zh: {
+        panel: '群聊',
+        title: 'Agent Hub 群聊',
+        workspace: '工作区',
+        workspaces: '工作区',
+        noWorkspaces: '没有可用的工作区。请在 DSH 中打开一个工作区后重试。',
+        workspaceUnavailable: '该工作区当前不可用，无法新建群聊',
+        newRoom: '新建群聊',
+        roomTitle: '群聊标题',
+        roomTitlePlaceholder: '输入群聊标题',
+        create: '创建',
+        rename: '重命名',
+        delete: '删除',
+        cancel: '取消',
+        confirm: '确认',
+        save: '保存',
+        close: '关闭',
+        retry: '重试',
+        refresh: '刷新',
+        copy: '复制',
+        copied: '已复制',
+        rooms: '群聊',
+        noRooms: '该工作区还没有群聊',
+        staleRooms: '只读 / 失效群聊',
+        noRoomSelected: '请选择一个群聊，或新建群聊',
+        noMessages: '还没有消息',
+        noMembers: '还没有成员',
+        noDefinitions: '没有可用的成员定义',
+        addMember: '添加成员',
+        editMember: '编辑成员',
+        memberName: '名称',
+        roleTag: '角色标签',
+        roleTagPlaceholder: '如：架构师、实现者',
+        roleTagNone: '无角色标签',
+        definition: '成员定义',
+        model: '模型',
+        defaultModel: '默认（继承设置）',
+        dshDefaultModel: '使用 DSH 默认模型',
+        permissionTier: '权限档',
+        tier_follow: '跟随',
+        tier_ask: '询问',
+        tier_full: '完全',
+        personaOverride: '人格覆盖',
+        personaPlaceholder: '留空则不覆盖（无法通过此表单清空已有覆盖）',
+        homeDir: '家目录',
+        disconnect: '断开',
+        remove: '移除',
+        edit: '编辑',
+        memberAdded: '已添加成员',
+        memberUpdated: '已更新成员',
+        memberRemoved: '已移除成员',
+        memberDisconnected: '已断开成员',
+        confirmRemoveMember: '确认移除成员「{name}」？',
+        confirmRemoveMemberBody: '移除会删除该成员的会话与配置，并从群聊中移除；历史消息保留。此操作不可恢复。',
+        confirmDisconnectMember: '确认断开成员「{name}」？',
+        confirmDisconnectMemberBody: '断开后该成员将被标记为不可用，并取消其正在进行的任务、关闭其会话。',
+        confirmDeleteRoom: '确认删除群聊「{title}」？',
+        confirmDeleteRoomBody: '删除会移除该群聊及其消息、成员、轮次、审批与交接历史。此操作不可恢复。',
+        renameRoom: '重命名群聊',
+        deleteRoom: '删除群聊',
+        settings: '设置',
+        executionMode: '执行模式',
+        modeSerial: '串行',
+        modeParallel: '并行',
+        modeSerialHint: '成员依次执行',
+        modeParallelHint: '成员同时执行（需要风险确认）',
+        historyWindow: '历史窗口（条）',
+        homeScope: '成员家目录范围',
+        homeScopeProject: '跟随工作区',
+        homeScopeRoom: '跟随群聊',
+        saveSettings: '保存设置',
+        settingsSaved: '设置已保存',
+        definitions: '定义',
+        definitionsReadOnly: '只读（编辑 definitions.json 后重启生效）',
+        type: '类型',
+        description: '描述',
+        defaultTier: '默认权限档',
+        supportedTiers: '支持权限档',
+        probe: '探测',
+        probing: '探测中…',
+        probeAvailable: '可用',
+        probeMissing: '未找到程序',
+        probeNotExecutable: '不可执行',
+        probeTimeout: '超时',
+        probeError: '错误',
+        probeVersion: '版本：{version}',
+        probeDuration: '耗时：{duration} ms',
+        probeHint: '登录提示：{hint}',
+        probeCommand: '命令：{command}',
+        probeErrorText: '原因：{error}',
+        probeUnavailable: '探测仅支持 ACP 定义',
+        handoff: '移交',
+        handoffTitle: '标题',
+        handoffBody: '正文',
+        handoffTarget: '目标',
+        handoffTargetExisting: '已有会话',
+        handoffTargetNew: '新建会话',
+        handoffSession: '选择会话',
+        handoffPreset: 'Agent preset',
+        handoffDefaultPreset: '默认 preset',
+        handoffConfirmPreset: '我确认目标的 agent preset',
+        handoffSubmit: '发起移交',
+        handoffSent: '移交已注入',
+        handoffNeedTarget: '请选择目标会话',
+        handoffNoTargets: '当前工作区没有可移交的会话',
+        handoffTitleRequired: '请填写标题',
+        handoffBodyRequired: '请填写正文',
+        handoffStatus_pending: '待注入',
+        handoffStatus_injected: '已注入',
+        handoffStatus_failed: '失败',
+        handoffFailed: '移交失败，请查看移交记录',
+        handoffsRecent: '最近移交',
+        presetRiskTitle: '确认 agent preset',
+        presetRiskMessage: '目标会话将使用 agent preset：{preset}。确认继续？',
+        presetUnknown: '无法确定目标会话的 agent preset，移交已中止',
+        riskParallelTitle: '确认并行执行',
+        riskParallelMessage: '并行模式下多个成员会同时执行，可能并发修改文件或消耗资源。确认开启并行模式？',
+        riskAcpTitle: '确认添加 ACP 成员',
+        riskAcpMessage: '成员定义「{name}」为 ACP 类型：它不受 DSH 沙箱保护，会继承环境变量并占用 worktree 磁盘。确认添加？',
+        riskConfirm: '确认',
+        lockedBanner: '另一个 Agent Hub 实例正在使用该数据目录，当前处于只读状态。',
+        startupWarnings: '启动警告',
+        integrityTitle: '成员定义完整性',
+        staleBanner: '只读模式：{message}',
+        staleMissingDir: '所属工作区目录缺失，房间只读',
+        staleDeleted: '所属工作区已被删除，房间只读',
+        staleCorrupt: '房间数据损坏，已只读加载',
+        staleLocked: '数据目录被其他实例锁定',
+        readonlyHint: '只读状态下不能发送消息、执行、审批或修改成员。',
+        connectionLost: '连接中断，正在重试…',
+        bootError: '无法连接 Agent Hub API：{message}',
+        viewError: '无法加载群聊：{message}',
+        loadMore: '加载更早',
+        loadingMore: '加载中…',
+        taskLabel: '任务文本（执行前可编辑）',
+        taskPlaceholder: '默认使用最近一条用户消息作为任务文本',
+        taskHint: '执行时若修改了任务文本，将作为新的用户消息发送。',
+        taskReset: '恢复为最近用户消息',
+        composerPlaceholder: '输入消息，@ 提及成员…',
+        send: '发送',
+        execute: '执行',
+        executing: '执行中…',
+        stop: '停止',
+        stopAll: '停止全部',
+        stopping: '正在停止…',
+        targets: '执行对象',
+        targetsHint: '选择要执行此轮的成员',
+        noTargets: '请选择至少一个执行对象',
+        mentionPick: '选择要提及的成员',
+        mentionNone: '没有匹配的成员',
+        mentionRemove: '移除提及',
+        you: '你',
+        system: '系统',
+        activityThinking: '{name} 正在思考…',
+        activityRunningTool: '{name} 正在使用工具…',
+        activityWaitingApproval: '{name} 等待审批…',
+        activityError: '{name} 出错：{error}',
+        status_idle: '空闲',
+        status_thinking: '思考中',
+        status_runningTool: '使用工具',
+        status_waitingApproval: '等待审批',
+        status_offline: '离线',
+        status_error: '出错',
+        memberStatus_idle: '空闲',
+        memberStatus_thinking: '思考中',
+        memberStatus_running_tool: '使用工具',
+        memberStatus_waiting_approval: '等待审批',
+        memberStatus_offline: '离线',
+        memberStatus_error: '出错',
+        turnState_queued: '排队中',
+        turnState_running: '执行中',
+        turnState_done: '已完成',
+        turnState_failed: '失败',
+        turnState_cancelled: '已取消',
+        queueOrder: '排队中（等待 {waitingOn}，位置 {position}）',
+        queuedTurns: '排队中的轮次',
+        cancelQueued: '取消排队',
+        recentTurns: '执行记录',
+        retryTurn: '重试执行轮',
+        retryTurnHint: '复用原目标/模式/任务文本',
+        failedTitle: '执行失败/取消',
+        logPath: '日志：logs/{memberId}.log',
+        approval: '审批',
+        approvals: '审批',
+        approvalPending: '待审批',
+        approvalAllowOnce: '批准一次',
+        approvalReject: '拒绝',
+        approvalCountdown: '剩余 {time}',
+        approvalExpired: '已过期',
+        approvalStatus_pending: '待审批',
+        approvalStatus_allowed: '已批准',
+        approvalStatus_rejected: '已拒绝',
+        approvalStatus_cancelled: '已取消',
+        approvalStatus_expired: '已过期',
+        approvalStatus_unavailable: '选项不可用',
+        approvalNoOptions: '没有可用的审批选项',
+        approvalTool: '工具：{name}',
+        approvalSource: '来源：{source}',
+        approvalDescription: '说明：{text}',
+        approvalDecidedBy: '处理人：{by}',
+        decidedBy_user: '用户',
+        decidedBy_timeout: '超时',
+        decidedBy_cancel: '取消',
+        decidedBy_system: '系统',
+        tabsMembers: '成员',
+        tabsSettings: '设置',
+        tabsDefinitions: '定义',
+        tabsHandoff: '移交',
+        panelToggle: '收起侧栏',
+        panelToggleOpen: '显示侧栏',
+        leftToggle: '房间列表',
+        memberCount: '{count} 名成员',
+        rev: '修订 v{rev}',
+        created_at: '创建于 {time}',
+        roomMeta: '修订 v{rev} · 创建于 {time}',
+        prompt: '输入',
+        err_UNKNOWN: '请求失败',
+        err_NETWORK: '网络错误，无法连接 DSH。',
+        err_VALIDATION_ERROR: '请求参数无效',
+        err_FORBIDDEN: '需要 owner 权限',
+        err_NOT_FOUND: '对象不存在',
+        err_METHOD_NOT_ALLOWED: '方法不允许',
+        err_PAYLOAD_TOO_LARGE: '请求体过大',
+        err_LOCKED: '数据目录被另一个实例锁定',
+        err_STALE: '状态已过期，请刷新',
+        err_ROOM_READONLY: '房间只读，无法写入',
+        err_IDEMPOTENCY_CONFLICT: '请求标识与已有请求冲突',
+        err_RISK_CONFIRMATION_REQUIRED: '需要先完成风险确认',
+        err_RISK_CONFIRMATION_INVALID: '风险确认参数无效',
+        err_DEFINITIONS_UNCONFIRMED: '成员定义完整性未确认，probe 已暂停',
+        err_PRESET_CONFIRM_REQUIRED: '需要先确认目标 agent preset',
+        err_AGENT_PRESET_NO_DEFAULT: '没有默认 agent preset',
+        err_AGENT_PRESET_NOT_FOUND: 'agent preset 不存在',
+        'err_agent-preset/no-default': '没有默认 agent preset',
+        'err_agent-preset/not-found': 'agent preset 不存在',
+        err_PROBE_RATE_LIMITED: '探测过于频繁，请稍后再试',
+        err_PROBE_UNSUPPORTED: '该定义不支持探测',
+        err_APPROVAL_ALREADY_DECIDED: '该审批已被处理',
+        err_APPROVAL_EXPIRED: '该审批已过期',
+        err_APPROVAL_OPTION_UNAVAILABLE: '审批选项当前不可用',
+        err_UNSUPPORTED_PLATFORM: 'DSH Agent Hub v1 仅支持 Linux',
+        err_SERVICE_UNAVAILABLE: '服务暂不可用',
+        err_STORAGE_ERROR: '数据目录不可写，请检查磁盘空间与权限',
+        err_INTERNAL_ERROR: '内部错误',
+        err_HTTP_404: '对象不存在',
+        err_HTTP_409: '状态冲突',
+        err_HTTP_503: '服务暂不可用',
+      },
+      en: {
+        panel: 'Group Chat',
+        title: 'Agent Hub Group Chat',
+        workspace: 'Workspace',
+        workspaces: 'Workspaces',
+        noWorkspaces: 'No workspace is available. Open a workspace in DSH and try again.',
+        workspaceUnavailable: 'This workspace is unavailable; cannot create a room',
+        newRoom: 'New Room',
+        roomTitle: 'Room title',
+        roomTitlePlaceholder: 'Enter room title',
+        create: 'Create',
+        rename: 'Rename',
+        delete: 'Delete',
+        cancel: 'Cancel',
+        confirm: 'Confirm',
+        save: 'Save',
+        close: 'Close',
+        retry: 'Retry',
+        refresh: 'Refresh',
+        copy: 'Copy',
+        copied: 'Copied',
+        rooms: 'Rooms',
+        noRooms: 'No rooms in this workspace',
+        staleRooms: 'Read-only / stale rooms',
+        noRoomSelected: 'Select a room or create a new one',
+        noMessages: 'No messages yet',
+        noMembers: 'No members yet',
+        noDefinitions: 'No member definitions available',
+        addMember: 'Add Member',
+        editMember: 'Edit Member',
+        memberName: 'Name',
+        roleTag: 'Role tag',
+        roleTagPlaceholder: 'e.g. architect, implementer',
+        roleTagNone: 'No role tag',
+        definition: 'Definition',
+        model: 'Model',
+        defaultModel: 'Default (inherit setting)',
+        dshDefaultModel: 'Use DSH default model',
+        permissionTier: 'Permission tier',
+        tier_follow: 'Follow',
+        tier_ask: 'Ask',
+        tier_full: 'Full',
+        personaOverride: 'Persona override',
+        personaPlaceholder: 'Leave blank to keep unchanged (cannot clear existing override here)',
+        homeDir: 'Home directory',
+        disconnect: 'Disconnect',
+        remove: 'Remove',
+        edit: 'Edit',
+        memberAdded: 'Member added',
+        memberUpdated: 'Member updated',
+        memberRemoved: 'Member removed',
+        memberDisconnected: 'Member disconnected',
+        confirmRemoveMember: 'Remove member "{name}"?',
+        confirmRemoveMemberBody: 'This deletes the member session and settings and removes the member from the room; message history is kept. This cannot be undone.',
+        confirmDisconnectMember: 'Disconnect member "{name}"?',
+        confirmDisconnectMemberBody: 'The member will be marked unavailable, running turns cancelled and its session closed.',
+        confirmDeleteRoom: 'Delete room "{title}"?',
+        confirmDeleteRoomBody: 'This removes the room and its messages, members, turns, approvals and handoff history. This cannot be undone.',
+        renameRoom: 'Rename room',
+        deleteRoom: 'Delete room',
+        settings: 'Settings',
+        executionMode: 'Execution mode',
+        modeSerial: 'Serial',
+        modeParallel: 'Parallel',
+        modeSerialHint: 'Members run one after another',
+        modeParallelHint: 'Members run concurrently (requires risk confirmation)',
+        historyWindow: 'History window (messages)',
+        homeScope: 'Member home scope',
+        homeScopeProject: 'Per workspace',
+        homeScopeRoom: 'Per room',
+        saveSettings: 'Save settings',
+        settingsSaved: 'Settings saved',
+        definitions: 'Definitions',
+        definitionsReadOnly: 'Read-only (edit definitions.json and restart to change)',
+        type: 'Type',
+        description: 'Description',
+        defaultTier: 'Default tier',
+        supportedTiers: 'Supported tiers',
+        probe: 'Probe',
+        probing: 'Probing…',
+        probeAvailable: 'Available',
+        probeMissing: 'Not found',
+        probeNotExecutable: 'Not executable',
+        probeTimeout: 'Timed out',
+        probeError: 'Error',
+        probeVersion: 'Version: {version}',
+        probeDuration: 'Duration: {duration} ms',
+        probeHint: 'Login hint: {hint}',
+        probeCommand: 'Command: {command}',
+        probeErrorText: 'Reason: {error}',
+        probeUnavailable: 'Probe is only available for ACP definitions',
+        handoff: 'Handoff',
+        handoffTitle: 'Title',
+        handoffBody: 'Body',
+        handoffTarget: 'Target',
+        handoffTargetExisting: 'Existing session',
+        handoffTargetNew: 'New session',
+        handoffSession: 'Select session',
+        handoffPreset: 'Agent preset',
+        handoffDefaultPreset: 'Default preset',
+        handoffConfirmPreset: 'I confirm the target agent preset',
+        handoffSubmit: 'Send handoff',
+        handoffSent: 'Handoff injected',
+        handoffNeedTarget: 'Select a target session',
+        handoffNoTargets: 'No handoff target sessions in this workspace',
+        handoffTitleRequired: 'Title is required',
+        handoffBodyRequired: 'Body is required',
+        handoffStatus_pending: 'Pending',
+        handoffStatus_injected: 'Injected',
+        handoffStatus_failed: 'Failed',
+        handoffFailed: 'Handoff failed; see the handoff record',
+        handoffsRecent: 'Recent handoffs',
+        presetRiskTitle: 'Confirm agent preset',
+        presetRiskMessage: 'The target session will use agent preset: {preset}. Continue?',
+        presetUnknown: 'Could not determine the target session agent preset; handoff aborted',
+        riskParallelTitle: 'Confirm parallel execution',
+        riskParallelMessage: 'In parallel mode multiple members run at the same time and may modify files or consume resources concurrently. Enable parallel mode?',
+        riskAcpTitle: 'Confirm ACP member',
+        riskAcpMessage: 'Definition "{name}" is an ACP member: it is not sandboxed by DSH, inherits environment variables and uses worktree disk space. Add it?',
+        riskConfirm: 'Confirm',
+        lockedBanner: 'Another Agent Hub instance is using this data directory; the UI is read-only.',
+        startupWarnings: 'Startup warnings',
+        integrityTitle: 'Member definitions integrity',
+        staleBanner: 'Read-only: {message}',
+        staleMissingDir: 'Workspace directory is missing; the room is read-only',
+        staleDeleted: 'Workspace was deleted; the room is read-only',
+        staleCorrupt: 'Room data is damaged; loaded read-only',
+        staleLocked: 'Data directory is locked by another instance',
+        readonlyHint: 'Read-only mode: sending, executing, approving and member changes are disabled.',
+        connectionLost: 'Connection lost, retrying…',
+        bootError: 'Cannot reach Agent Hub API: {message}',
+        viewError: 'Cannot load room: {message}',
+        loadMore: 'Load earlier',
+        loadingMore: 'Loading…',
+        taskLabel: 'Task text (editable before execution)',
+        taskPlaceholder: 'Defaults to the most recent user message',
+        taskHint: 'If you edit the task text, it is sent as a new user message on execution.',
+        taskReset: 'Reset to recent user message',
+        composerPlaceholder: 'Type a message, @ to mention a member…',
+        send: 'Send',
+        execute: 'Execute',
+        executing: 'Executing…',
+        stop: 'Stop',
+        stopAll: 'Stop all',
+        stopping: 'Stopping…',
+        targets: 'Targets',
+        targetsHint: 'Choose members to run this turn',
+        noTargets: 'Select at least one target member',
+        mentionPick: 'Pick a member to mention',
+        mentionNone: 'No matching member',
+        mentionRemove: 'Remove mention',
+        you: 'You',
+        system: 'System',
+        activityThinking: '{name} is thinking…',
+        activityRunningTool: '{name} is using a tool…',
+        activityWaitingApproval: '{name} is waiting for approval…',
+        activityError: '{name} error: {error}',
+        status_idle: 'Idle',
+        status_thinking: 'Thinking',
+        status_runningTool: 'Using tool',
+        status_waitingApproval: 'Waiting approval',
+        status_offline: 'Offline',
+        status_error: 'Error',
+        memberStatus_idle: 'Idle',
+        memberStatus_thinking: 'Thinking',
+        memberStatus_running_tool: 'Using tool',
+        memberStatus_waiting_approval: 'Waiting approval',
+        memberStatus_offline: 'Offline',
+        memberStatus_error: 'Error',
+        turnState_queued: 'Queued',
+        turnState_running: 'Running',
+        turnState_done: 'Done',
+        turnState_failed: 'Failed',
+        turnState_cancelled: 'Cancelled',
+        queueOrder: 'Queued (waiting {waitingOn}, position {position})',
+        queuedTurns: 'Queued turns',
+        cancelQueued: 'Cancel queued',
+        recentTurns: 'Execution log',
+        retryTurn: 'Retry turn',
+        retryTurnHint: 'Reuse original targets/mode/task text',
+        failedTitle: 'Failed/cancelled turn',
+        logPath: 'Log: logs/{memberId}.log',
+        approval: 'Approval',
+        approvals: 'Approvals',
+        approvalPending: 'Pending',
+        approvalAllowOnce: 'Allow once',
+        approvalReject: 'Reject',
+        approvalCountdown: '{time} left',
+        approvalExpired: 'Expired',
+        approvalStatus_pending: 'Pending',
+        approvalStatus_allowed: 'Allowed',
+        approvalStatus_rejected: 'Rejected',
+        approvalStatus_cancelled: 'Cancelled',
+        approvalStatus_expired: 'Expired',
+        approvalStatus_unavailable: 'Option unavailable',
+        approvalNoOptions: 'No approval options available',
+        approvalTool: 'Tool: {name}',
+        approvalSource: 'Source: {source}',
+        approvalDescription: 'Details: {text}',
+        approvalDecidedBy: 'Decided by: {by}',
+        decidedBy_user: 'User',
+        decidedBy_timeout: 'Timeout',
+        decidedBy_cancel: 'Cancel',
+        decidedBy_system: 'System',
+        tabsMembers: 'Members',
+        tabsSettings: 'Settings',
+        tabsDefinitions: 'Definitions',
+        tabsHandoff: 'Handoff',
+        panelToggle: 'Hide side panel',
+        panelToggleOpen: 'Show side panel',
+        leftToggle: 'Room list',
+        memberCount: '{count} members',
+        rev: 'rev {rev}',
+        created_at: 'Created {time}',
+        roomMeta: 'rev {rev} · created {time}',
+        prompt: 'Input',
+        err_UNKNOWN: 'Request failed',
+        err_NETWORK: 'Network error: cannot reach DSH.',
+        err_VALIDATION_ERROR: 'Invalid request',
+        err_FORBIDDEN: 'Owner permission required',
+        err_NOT_FOUND: 'Not found',
+        err_METHOD_NOT_ALLOWED: 'Method not allowed',
+        err_PAYLOAD_TOO_LARGE: 'Request body too large',
+        err_LOCKED: 'Data directory is locked by another instance',
+        err_STALE: 'State is stale; refresh and retry',
+        err_ROOM_READONLY: 'Room is read-only',
+        err_IDEMPOTENCY_CONFLICT: 'Request id conflicts with an earlier request',
+        err_RISK_CONFIRMATION_REQUIRED: 'Risk confirmation is required first',
+        err_RISK_CONFIRMATION_INVALID: 'Invalid risk confirmation',
+        err_DEFINITIONS_UNCONFIRMED: 'Definitions integrity is unconfirmed; probe is paused',
+        err_PRESET_CONFIRM_REQUIRED: 'Confirm the target agent preset first',
+        err_AGENT_PRESET_NO_DEFAULT: 'No default agent preset',
+        err_AGENT_PRESET_NOT_FOUND: 'Agent preset not found',
+        'err_agent-preset/no-default': 'No default agent preset',
+        'err_agent-preset/not-found': 'Agent preset not found',
+        err_PROBE_RATE_LIMITED: 'Probe rate limited; try again later',
+        err_PROBE_UNSUPPORTED: 'This definition does not support probe',
+        err_APPROVAL_ALREADY_DECIDED: 'Approval already decided',
+        err_APPROVAL_EXPIRED: 'Approval expired',
+        err_APPROVAL_OPTION_UNAVAILABLE: 'Approval option unavailable',
+        err_UNSUPPORTED_PLATFORM: 'DSH Agent Hub v1 supports Linux only',
+        err_SERVICE_UNAVAILABLE: 'Service unavailable',
+        err_STORAGE_ERROR: 'Data directory is not writable; check disk space and permissions',
+        err_INTERNAL_ERROR: 'Internal error',
+        err_HTTP_404: 'Not found',
+        err_HTTP_409: 'Conflict',
+        err_HTTP_503: 'Service unavailable',
+      },
+    }
+
+    // ---------- styles ----------
+
+    const COLORS = {
+      border: 'var(--dsw-alias-border-l2)',
+      layer1: 'var(--dsw-alias-bg-layer-1)',
+      layer2: 'var(--dsw-alias-bg-layer-2)',
+      base: 'var(--dsw-alias-bg-base)',
+      primary: 'var(--dsw-alias-label-primary)',
+      secondary: 'var(--dsw-alias-label-secondary)',
+      tertiary: 'var(--dsw-alias-label-tertiary)',
+      error: 'var(--dsw-alias-state-error, #d1453b)',
+      warn: 'var(--dsw-alias-state-warn, #b7791f)',
+      success: 'var(--dsw-alias-state-success, #2f855a)',
+      brand: 'var(--dsw-alias-brand-primary, #3b82f6)',
+      radius: 'var(--dsw-radius-md, 8px)',
+    }
+
+    const STYLES = {
+      root: {
+        display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, boxSizing: 'border-box',
+        color: COLORS.primary, background: COLORS.base, fontSize: 13,
+      },
+      header: {
+        display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px',
+        borderBottom: '1px solid ' + COLORS.border, flexWrap: 'wrap', flexShrink: 0,
+      },
+      body: { display: 'flex', flex: 1, minHeight: 0 },
+      left: {
+        width: 230, minWidth: 170, borderRight: '1px solid ' + COLORS.border,
+        display: 'flex', flexDirection: 'column', minHeight: 0, background: COLORS.layer1, flexShrink: 0,
+      },
+      leftList: { flex: 1, overflowY: 'auto', padding: 8, display: 'flex', flexDirection: 'column', gap: 4 },
+      center: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 },
+      right: {
+        width: 330, minWidth: 250, borderLeft: '1px solid ' + COLORS.border,
+        display: 'flex', flexDirection: 'column', minHeight: 0, background: COLORS.layer1, flexShrink: 0,
+      },
+      roomItem: {
+        display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: COLORS.radius,
+        border: '1px solid transparent', background: 'transparent', color: 'inherit', cursor: 'pointer',
+        textAlign: 'left', width: '100%', fontSize: 13,
+      },
+      roomItemActive: { background: COLORS.layer2, borderColor: COLORS.border },
+      messages: {
+        flex: 1, overflowY: 'auto', padding: '14px 18px', display: 'flex', flexDirection: 'column',
+        gap: 10, minHeight: 0,
+      },
+      bubbleRow: { display: 'flex' },
+      bubble: {
+        maxWidth: '78%', padding: '8px 12px', borderRadius: 10, whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word', lineHeight: 1.55, border: '1px solid ' + COLORS.border,
+      },
+      systemRow: { textAlign: 'center', color: COLORS.secondary, fontSize: 12, whiteSpace: 'pre-wrap' },
+      card: {
+        border: '1px solid ' + COLORS.border, borderRadius: COLORS.radius, padding: 10,
+        background: COLORS.layer1, whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+      },
+      composer: {
+        borderTop: '1px solid ' + COLORS.border, padding: '10px 14px', display: 'flex',
+        flexDirection: 'column', gap: 8, flexShrink: 0,
+      },
+      input: {
+        width: '100%', boxSizing: 'border-box', padding: '6px 8px', borderRadius: COLORS.radius,
+        border: '1px solid ' + COLORS.border, background: COLORS.base, color: COLORS.primary,
+        fontSize: 13, fontFamily: 'inherit',
+      },
+      textarea: {
+        width: '100%', boxSizing: 'border-box', padding: '6px 8px', borderRadius: COLORS.radius,
+        border: '1px solid ' + COLORS.border, background: COLORS.base, color: COLORS.primary,
+        fontSize: 13, fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.5,
+      },
+      rightTabs: {
+        display: 'flex', gap: 4, padding: '8px 8px 0', borderBottom: '1px solid ' + COLORS.border, flexShrink: 0,
+      },
+      rightBody: { flex: 1, overflowY: 'auto', padding: 10, display: 'flex', flexDirection: 'column', gap: 10 },
+      banner: {
+        display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 14px', fontSize: 12,
+        borderBottom: '1px solid ' + COLORS.border, whiteSpace: 'pre-wrap', flexShrink: 0,
+      },
+      modalOverlay: {
+        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex',
+        alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+      },
+      modalCard: {
+        width: 480, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', borderRadius: 12,
+        background: COLORS.base, color: COLORS.primary, border: '1px solid ' + COLORS.border,
+        boxSizing: 'border-box', boxShadow: '0 12px 40px rgba(0,0,0,0.28)',
+      },
+      modalHeader: {
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '12px 16px', borderBottom: '1px solid ' + COLORS.border,
+      },
+      modalTitle: { fontWeight: 600, fontSize: 14 },
+      modalBody: { padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, lineHeight: 1.6 },
+      modalFooter: {
+        display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '10px 16px',
+        borderTop: '1px solid ' + COLORS.border,
+      },
+      label: { fontSize: 12, color: COLORS.secondary, marginBottom: 2 },
+      row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+      col: { display: 'flex', flexDirection: 'column', gap: 4 },
+      chip: {
+        display: 'inline-flex', alignItems: 'center', gap: 4, padding: '1px 7px',
+        borderRadius: 999, border: '1px solid ' + COLORS.border, fontSize: 11, color: COLORS.secondary,
+        background: COLORS.layer2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis',
+      },
+      toast: {
+        position: 'fixed', right: 20, bottom: 20, maxWidth: 420, padding: '10px 14px',
+        borderRadius: COLORS.radius, zIndex: 1200, fontSize: 13, whiteSpace: 'pre-wrap',
+        border: '1px solid ' + COLORS.border, background: COLORS.layer1, color: COLORS.primary,
+        boxShadow: '0 6px 24px rgba(0,0,0,0.2)',
+      },
+      tab: {
+        padding: '6px 10px', borderRadius: '6px 6px 0 0', border: '1px solid transparent',
+        borderBottom: 'none', background: 'transparent', color: COLORS.secondary, cursor: 'pointer',
+        fontSize: 12,
+      },
+      tabActive: {
+        color: COLORS.primary, background: COLORS.base, borderColor: COLORS.border, fontWeight: 600,
+      },
+    }
+
+    function Btn(props) {
+      const { kind, style, disabled, children, ...rest } = props
+      const palette = {
+        primary: { background: COLORS.brand, color: '#fff', border: '1px solid transparent' },
+        danger: { background: 'transparent', color: COLORS.error, border: '1px solid ' + COLORS.error },
+        ghost: { background: 'transparent', color: COLORS.primary, border: '1px solid transparent' },
+        default: { background: COLORS.layer2, color: COLORS.primary, border: '1px solid ' + COLORS.border },
+      }[kind || 'default']
+      return h('button', {
+        type: 'button',
+        ...rest,
+        disabled: !!disabled,
+        style: {
+          padding: '6px 10px', borderRadius: COLORS.radius, fontSize: 12, cursor: disabled ? 'not-allowed' : 'pointer',
+          opacity: disabled ? 0.5 : 1, fontFamily: 'inherit', lineHeight: 1.35, ...palette, ...(style || {}),
+        },
+      }, children)
+    }
+
+    function Chip(props) {
+      return h('span', { style: { ...STYLES.chip, ...(props.style || {}) } }, props.children)
+    }
+
+    function Banner(props) {
+      const { kind, children, action } = props
+      const color = kind === 'error' ? COLORS.error : kind === 'warn' ? COLORS.warn : COLORS.secondary
+      const bg = kind === 'error' ? 'rgba(209,69,59,0.08)' : kind === 'warn' ? 'rgba(183,121,31,0.09)' : COLORS.layer1
+      return h('div', { style: { ...STYLES.banner, color, background: bg, borderLeft: '3px solid ' + color }, role: 'status' },
+        h('div', { style: { flex: 1, minWidth: 0 } }, children),
+        action || null)
+    }
+
+    function Modal(props) {
+      const { title, onClose, children, footer } = props
+      return h('div', {
+        style: STYLES.modalOverlay,
+        onMouseDown: function (event) { if (event.target === event.currentTarget) onClose && onClose() },
+      },
+      h('div', { role: 'dialog', 'aria-modal': 'true', style: STYLES.modalCard },
+        h('div', { style: STYLES.modalHeader },
+          h('div', { style: STYLES.modalTitle }, title),
+          h('button', {
+            type: 'button', 'aria-label': 'close', onClick: onClose,
+            style: { border: 'none', background: 'transparent', color: COLORS.secondary, fontSize: 18, cursor: 'pointer', lineHeight: 1 },
+          }, '\u00d7')),
+        h('div', { style: STYLES.modalBody }, children),
+        footer ? h('div', { style: STYLES.modalFooter }, footer) : null))
+    }
+
+    function ConfirmDialog(props) {
+      const { dialog, t, onDone } = props
+      return h(Modal, {
+        title: dialog.title || t('confirm'),
+        onClose: function () { onDone(false) },
+        footer: [
+          h(Btn, { key: 'cancel', onClick: function () { onDone(false) } }, t('cancel')),
+          h(Btn, { key: 'ok', kind: dialog.danger ? 'danger' : 'primary', onClick: function () { onDone(true) } }, dialog.confirmLabel || t('confirm')),
+        ],
+      }, h('div', { style: { whiteSpace: 'pre-wrap', lineHeight: 1.65 } }, dialog.message || ''))
+    }
+
+    function PromptDialog(props) {
+      const { dialog, t, onDone } = props
+      const [value, setValue] = useState(dialog.initial || '')
+      return h(Modal, {
+        title: dialog.title || t('prompt'),
+        onClose: function () { onDone(null) },
+        footer: [
+          h(Btn, { key: 'cancel', onClick: function () { onDone(null) } }, t('cancel')),
+          h(Btn, {
+            key: 'ok', kind: 'primary', disabled: !value.trim(),
+            onClick: function () { onDone(value.trim()) },
+          }, dialog.confirmLabel || t('confirm')),
+        ],
+      },
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, dialog.label || ''),
+        h('input', {
+          autoFocus: true, value, style: STYLES.input, placeholder: dialog.placeholder || '',
+          onChange: function (event) { setValue(event.target.value) },
+          onKeyDown: function (event) {
+            if (event.key === 'Enter' && value.trim()) onDone(value.trim())
+            if (event.key === 'Escape') onDone(null)
+          },
+        })))
+    }
+
+    function tierLabel(t, tier) {
+      return t('tier_' + tier)
+    }
+
+    function MemberDialog(props) {
+      const { dialog, t, onDone } = props
+      const T = function (key, params) { return fmt(t(key), params) }
+      const isEdit = dialog.mode === 'edit'
+      const definitions = dialog.definitions || []
+      const initialDefId = isEdit ? dialog.member.definitionId : (definitions[0] ? definitions[0].id : '')
+      const [definitionId, setDefinitionId] = useState(initialDefId)
+      const def = definitions.find(function (item) { return item.id === definitionId }) || null
+      const [name, setName] = useState(isEdit ? dialog.member.name : '')
+      const [roleTag, setRoleTag] = useState(isEdit ? (dialog.member.roleTag || '') : '')
+      const [tier, setTier] = useState(isEdit ? dialog.member.permissionTier : (def && def.defaultTier ? def.defaultTier : 'follow'))
+      const [modelId, setModelId] = useState(isEdit && dialog.member.model ? dialog.member.model.id : '')
+      const [persona, setPersona] = useState(isEdit ? (dialog.member.personaOverride || '') : '')
+
+      useEffect(function () {
+        if (isEdit) return
+        const next = definitions.find(function (item) { return item.id === definitionId }) || null
+        setTier(next && next.defaultTier ? next.defaultTier : 'follow')
+        setModelId('')
+      }, [definitionId])
+
+      const tiers = def && Array.isArray(def.supportedTiers) && def.supportedTiers.length > 0 ? def.supportedTiers : ['follow', 'ask', 'full']
+      const models = (def && Array.isArray(def.models) ? def.models : []).slice()
+      if (isEdit && dialog.member.model && !models.some(function (item) { return item.id === dialog.member.model.id })) {
+        models.push(dialog.member.model)
+      }
+
+      function submit() {
+        const trimmedName = name.trim()
+        const trimmedRole = roleTag.trim()
+        const trimmedPersona = persona.trim()
+        if (!isEdit) {
+          if (!def) return
+          const payload = { definitionId: def.id, permissionTier: tier }
+          if (trimmedName) payload.name = trimmedName
+          if (trimmedRole) payload.roleTag = trimmedRole
+          if (modelId) payload.model = { id: modelId }
+          if (trimmedPersona) payload.personaOverride = trimmedPersona
+          onDone(payload)
+          return
+        }
+        const payload = { permissionTier: tier, model: modelId ? { id: modelId } : null }
+        if (trimmedName) payload.name = trimmedName
+        if (trimmedRole) payload.roleTag = trimmedRole
+        if (trimmedPersona) payload.personaOverride = trimmedPersona
+        onDone(payload)
+      }
+
+      return h(Modal, {
+        title: isEdit ? t('editMember') : t('addMember'),
+        onClose: function () { onDone(null) },
+        footer: [
+          h(Btn, { key: 'cancel', onClick: function () { onDone(null) } }, t('cancel')),
+          h(Btn, { key: 'ok', kind: 'primary', disabled: !isEdit && !def, onClick: submit }, isEdit ? t('save') : t('create')),
+        ],
+      },
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('definition')),
+        h('select', {
+          value: definitionId, disabled: isEdit, style: STYLES.input,
+          onChange: function (event) { setDefinitionId(event.target.value) },
+        }, definitions.map(function (item) {
+          return h('option', { key: item.id, value: item.id }, (item.displayName || item.id) + ' (' + item.type + ')')
+        }))),
+      def ? h('div', { style: { fontSize: 12, color: COLORS.secondary } },
+        (def.description ? def.description + ' ' : '') + (def.type === 'acp' ? 'ACP: ' + (def.acp && def.acp.command ? def.acp.command : '') : 'DSH agent preset: ' + (def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member'))) : null,
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('memberName')),
+        h('input', { value: name, style: STYLES.input, placeholder: def ? (def.displayName || def.id) : '', onChange: function (event) { setName(event.target.value) } })),
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('roleTag')),
+        h('input', { value: roleTag, style: STYLES.input, placeholder: t('roleTagPlaceholder'), onChange: function (event) { setRoleTag(event.target.value) } })),
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('permissionTier')),
+        h('select', { value: tier, style: STYLES.input, onChange: function (event) { setTier(event.target.value) } },
+          tiers.map(function (item) { return h('option', { key: item, value: item }, tierLabel(t, item)) }))),
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('model')),
+        h('select', { value: modelId, style: STYLES.input, onChange: function (event) { setModelId(event.target.value) } },
+          h('option', { value: '' }, models.length > 0 ? t('defaultModel') : (def && def.type === 'dsh' ? t('dshDefaultModel') : t('defaultModel'))),
+          models.map(function (item) { return h('option', { key: item.id, value: item.id }, item.label || item.id) }))),
+      h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('personaOverride')),
+        h('textarea', {
+          rows: 3, value: persona, style: STYLES.textarea, placeholder: t('personaPlaceholder'),
+          onChange: function (event) { setPersona(event.target.value) },
+        })))
+    }
+
+    function DialogHost(props) {
+      const { dialog, t, onDone } = props
+      if (!dialog) return null
+      if (dialog.type === 'confirm') return h(ConfirmDialog, { dialog, t, onDone })
+      if (dialog.type === 'prompt') return h(PromptDialog, { dialog, t, onDone })
+      if (dialog.type === 'member') return h(MemberDialog, { dialog, t, onDone })
+      return null
+    }
+
+    // ---------- panels ----------
+
+    function DefinitionsPanel(props) {
+      const { t, definitions, probeResults, onProbe, busy, canProbe } = props
+      const T = function (key, params) { return fmt(t(key), params) }
+      if (!definitions || definitions.length === 0) {
+        return h('div', { style: { color: COLORS.secondary, fontSize: 12 } }, t('noDefinitions'))
+      }
+      return h('div', { style: STYLES.col },
+        h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('definitionsReadOnly')),
+        definitions.map(function (def) {
+          const result = probeResults[def.id]
+          return h('div', { key: def.id, style: STYLES.card, 'data-testid': 'definition-' + def.id },
+            h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+              h('div', { style: { fontWeight: 600 } }, def.displayName || def.id),
+              h('div', { style: STYLES.row },
+                h(Chip, null, def.type === 'acp' ? 'ACP' : 'DSH'),
+                def.type === 'acp' ? h(Btn, {
+                  disabled: busy || !canProbe,
+                  onClick: function () { onProbe(def) },
+                }, result ? t('probe') : t('probe')) : null)),
+            h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, def.id),
+            def.description ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, def.description) : null,
+            h('div', { style: { fontSize: 12, color: COLORS.secondary } },
+              t('type') + ': ' + (def.type === 'acp' ? ('ACP' + (def.acp && def.acp.command ? ' · ' + def.acp.command : '')) : ('DSH · ' + (def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member')))),
+            h('div', { style: { fontSize: 12, color: COLORS.secondary } },
+              t('supportedTiers') + ': ' + (def.supportedTiers || []).map(function (item) { return tierLabel(t, item) }).join(' / ') + ' · ' + t('defaultTier') + ': ' + tierLabel(t, def.defaultTier || 'follow')),
+            Array.isArray(def.models) && def.models.length > 0
+              ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, t('model') + ': ' + def.models.map(function (item) { return item.label || item.id }).join(' / ')) : null,
+            def.type === 'acp' && def.acp && def.acp.authHint
+              ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('probeHint', { hint: def.acp.authHint })) : null,
+            result ? h('div', {
+              style: { fontSize: 12, color: result.status === 'available' ? COLORS.success : COLORS.warn, whiteSpace: 'pre-wrap' },
+              'data-testid': 'probe-result-' + def.id,
+            },
+            (result.status === 'available' ? t('probeAvailable') : result.status === 'missing' ? t('probeMissing') : result.status === 'not-executable' ? t('probeNotExecutable') : result.status === 'timeout' ? t('probeTimeout') : t('probeError')),
+            result.version ? '\n' + T('probeVersion', { version: result.version }) : '',
+            typeof result.durationMs === 'number' ? '\n' + T('probeDuration', { duration: result.durationMs }) : '',
+            result.authHint ? '\n' + T('probeHint', { hint: result.authHint }) : '',
+            result.command ? '\n' + T('probeCommand', { command: result.command }) : '',
+            result.error ? '\n' + T('probeErrorText', { error: result.error }) : '') : null)
+        }))
+    }
+
+    function MembersPanel(props) {
+      const { t, room, definitions, canWrite, canManage, busy, onAdd, onEdit, onRemove, onDisconnect } = props
+      const members = room && Array.isArray(room.members) ? room.members : []
+      const defById = {}
+      for (const def of definitions || []) defById[def.id] = def
+      const T = function (key, params) { return fmt(t(key), params) }
+      return h('div', { style: STYLES.col },
+        h(Btn, { kind: 'primary', disabled: busy || !canWrite, onClick: onAdd, 'data-testid': 'add-member' }, t('addMember')),
+        members.length === 0 ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, t('noMembers')) : null,
+        members.map(function (member) {
+          const def = defById[member.definitionId]
+          const statusKey = 'memberStatus_' + String(member.status).replace(/-/g, '_')
+          return h('div', { key: member.id, style: STYLES.card, 'data-testid': 'member-' + member.id },
+            h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+              h('div', { style: STYLES.row },
+                h('span', { style: { fontWeight: 600 } }, member.name),
+                member.roleTag ? h(Chip, null, member.roleTag) : null,
+                h(Chip, { style: { color: member.status === 'error' ? COLORS.error : COLORS.secondary } }, t(statusKey))),
+              h('div', { style: STYLES.row },
+                h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: function () { onEdit(member) } }, t('edit')),
+                h(Btn, { kind: 'ghost', disabled: busy || !canManage, onClick: function () { onDisconnect(member) } }, t('disconnect')),
+                h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: function () { onRemove(member) } }, t('remove')))),
+            h('div', { style: { fontSize: 11, color: COLORS.tertiary } },
+              (def ? (def.displayName || def.id) : member.definitionId) + ' · ' +
+              (def && def.type === 'acp'
+                ? ('ACP' + (def.acp && def.acp.command ? ' · ' + def.acp.command : ''))
+                : ('preset: ' + (def && def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member')))),
+            h('div', { style: { fontSize: 11, color: COLORS.secondary } },
+              t('permissionTier') + ': ' + tierLabel(t, member.permissionTier) +
+              (member.model ? ' · ' + t('model') + ': ' + (member.model.id + (member.model.effort ? ' (' + member.model.effort + ')' : '')) : '')),
+            member.homeDir ? h('div', { style: { fontSize: 11, color: COLORS.secondary, wordBreak: 'break-all' } },
+              t('homeDir') + ': ' + member.homeDir + ' ',
+              h('button', {
+                type: 'button',
+                style: { border: 'none', background: 'transparent', color: COLORS.brand, cursor: 'pointer', fontSize: 11, padding: 0 },
+                onClick: function () { copyText(member.homeDir) },
+              }, t('copy'))) : null,
+            member.lastError ? h('div', { style: { fontSize: 11, color: COLORS.error, whiteSpace: 'pre-wrap' } },
+              T('activityError', { name: member.name, error: member.lastError }) + '\n' + T('logPath', { memberId: member.id })) : null,
+            member.personaOverride ? h('div', { style: { fontSize: 11, color: COLORS.secondary, whiteSpace: 'pre-wrap', maxHeight: 60, overflow: 'hidden' } },
+              t('personaOverride') + ': ' + member.personaOverride) : null)
+        }))
+    }
+
+    function SettingsPanel(props) {
+      const { t, view, canWrite, busy, onSave } = props
+      const T = function (key, params) { return fmt(t(key), params) }
+      const room = view && view.room ? view.room : null
+      const settings = room && room.settings ? room.settings : { executionMode: 'serial', historyWindow: 30, homeScope: 'project' }
+      const [mode, setMode] = useState(settings.executionMode === 'parallel' ? 'parallel' : 'serial')
+      const [historyWindow, setHistoryWindow] = useState(String(settings.historyWindow || 30))
+      const [homeScope, setHomeScope] = useState(settings.homeScope === 'room' ? 'room' : 'project')
+      const roomId = room ? room.id : ''
+      useEffect(function () {
+        setMode(settings.executionMode === 'parallel' ? 'parallel' : 'serial')
+        setHistoryWindow(String(settings.historyWindow || 30))
+        setHomeScope(settings.homeScope === 'room' ? 'room' : 'project')
+      }, [roomId, settings.executionMode, settings.historyWindow, settings.homeScope])
+      if (!room) return null
+      const changed = mode !== (settings.executionMode === 'parallel' ? 'parallel' : 'serial') ||
+        Number(historyWindow) !== settings.historyWindow || homeScope !== (settings.homeScope === 'room' ? 'room' : 'project')
+      return h('div', { style: STYLES.col },
+        h('div', { style: STYLES.label }, t('executionMode')),
+        h('select', {
+          value: mode, style: STYLES.input, disabled: busy || !canWrite,
+          onChange: function (event) { setMode(event.target.value) },
+        },
+        h('option', { value: 'serial' }, t('modeSerial') + ' — ' + t('modeSerialHint')),
+        h('option', { value: 'parallel' }, t('modeParallel') + ' — ' + t('modeParallelHint'))),
+        h('div', { style: STYLES.label }, t('historyWindow')),
+        h('input', {
+          type: 'number', min: 1, max: 500, value: historyWindow, style: STYLES.input, disabled: busy || !canWrite,
+          onChange: function (event) { setHistoryWindow(event.target.value) },
+        }),
+        h('div', { style: STYLES.label }, t('homeScope')),
+        h('select', {
+          value: homeScope, style: STYLES.input, disabled: busy || !canWrite,
+          onChange: function (event) { setHomeScope(event.target.value) },
+        },
+        h('option', { value: 'project' }, t('homeScopeProject')),
+        h('option', { value: 'room' }, t('homeScopeRoom'))),
+        h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, T('roomMeta', { rev: room.rev, time: fmtTime(room.createdAt || room.updatedAt) })),
+        h(Btn, {
+          kind: 'primary', disabled: busy || !canWrite || !changed,
+          onClick: function () {
+            const payload = {}
+            const nextMode = mode
+            const nextHistory = Number(historyWindow)
+            if (nextMode !== (settings.executionMode === 'parallel' ? 'parallel' : 'serial')) payload.executionMode = nextMode
+            if (nextHistory !== settings.historyWindow) payload.historyWindow = nextHistory
+            if (homeScope !== (settings.homeScope === 'room' ? 'room' : 'project')) payload.homeScope = homeScope
+            onSave(payload)
+          },
+        }, t('saveSettings')))
+    }
+
+    function HandoffPanel(props) {
+      const { t, T, roomId, targetsData, canWrite, busy, onSend } = props
+      const [title, setTitle] = useState('')
+      const [body, setBody] = useState('')
+      const [mode, setMode] = useState('new')
+      const [sessionId, setSessionId] = useState('')
+      const [preset, setPreset] = useState('')
+      const [presetConfirmed, setPresetConfirmed] = useState(false)
+
+      useEffect(function () {
+        if (!targetsData) return
+        setPreset(function (prev) { return prev || targetsData.defaultAgentPreset || '' })
+        setSessionId(function (prev) {
+          if (prev && targetsData.targets && targetsData.targets.some(function (item) { return item.sessionId === prev })) return prev
+          return targetsData.targets && targetsData.targets[0] ? targetsData.targets[0].sessionId : ''
+        })
+      }, [targetsData])
+
+      useEffect(function () {
+        setTitle(''); setBody(''); setPresetConfirmed(false); setMode('new')
+        setPreset(''); setSessionId('')
+      }, [roomId])
+
+      const targets = targetsData && Array.isArray(targetsData.targets) ? targetsData.targets : []
+      const presets = targetsData && Array.isArray(targetsData.availablePresets) ? targetsData.availablePresets : []
+      const defaultPreset = targetsData ? targetsData.defaultAgentPreset : ''
+      const selectedTarget = targets.find(function (item) { return item.sessionId === sessionId }) || null
+      const actualPreset = mode === 'existing'
+        ? (selectedTarget && selectedTarget.agentPreset ? selectedTarget.agentPreset : null)
+        : (preset || defaultPreset || null)
+
+      function submit() {
+        if (!title.trim()) { onSend(null, 'title'); return }
+        if (!body.trim()) { onSend(null, 'body'); return }
+        if (mode === 'existing' && !sessionId) { onSend(null, 'target'); return }
+        let target
+        if (mode === 'existing') {
+          target = { mode: 'existing', sessionId }
+          if (actualPreset) target.acknowledgedAgentPreset = actualPreset
+        } else {
+          target = { mode: 'new' }
+          if (preset) target.agentPreset = preset
+          if (actualPreset) target.acknowledgedAgentPreset = actualPreset
+        }
+        onSend({ title: title.trim(), body, target })
+      }
+
+      return h('div', { style: STYLES.col },
+        targets.length === 0 && mode === 'existing'
+          ? h('div', { style: { fontSize: 12, color: COLORS.warn } }, t('handoffNoTargets')) : null,
+        h('div', { style: STYLES.label }, t('handoffTarget')),
+        h('select', { value: mode, style: STYLES.input, onChange: function (event) { setMode(event.target.value); setPresetConfirmed(false) } },
+          h('option', { value: 'new' }, t('handoffTargetNew')),
+          h('option', { value: 'existing' }, t('handoffTargetExisting'))),
+        mode === 'existing'
+          ? h('div', { style: STYLES.col },
+            h('div', { style: STYLES.label }, t('handoffSession')),
+            h('select', { value: sessionId, style: STYLES.input, disabled: targets.length === 0, onChange: function (event) { setSessionId(event.target.value); setPresetConfirmed(false) } },
+              targets.length === 0
+                ? h('option', { value: '' }, t('handoffNoTargets'))
+                : targets.map(function (item) {
+                  return h('option', { key: item.sessionId, value: item.sessionId }, (item.title || item.sessionId) + (item.agentPreset ? ' · ' + item.agentPreset : ''))
+                })),
+            h('div', { style: { fontSize: 11, color: COLORS.secondary, wordBreak: 'break-all' } },
+              t('handoffPreset') + ': ' + (actualPreset || t('handoffDefaultPreset'))))
+          : h('div', { style: STYLES.col },
+            h('div', { style: STYLES.label }, t('handoffPreset')),
+            h('select', { value: preset, style: STYLES.input, onChange: function (event) { setPreset(event.target.value); setPresetConfirmed(false) } },
+              h('option', { value: '' }, t('handoffDefaultPreset') + (defaultPreset ? ' (' + defaultPreset + ')' : '')),
+              presets.map(function (item) {
+                const id = typeof item === 'string' ? item : (item && (item.id || item.name)) || ''
+                const label = typeof item === 'string' ? item : (item && (item.name || item.id)) || id
+                return h('option', { key: id, value: id }, label)
+              })),
+            h('div', { style: { fontSize: 11, color: COLORS.secondary } }, t('handoffPreset') + ': ' + (actualPreset || t('handoffDefaultPreset')))),
+        (mode === 'existing' && !actualPreset)
+          ? h('div', { style: { fontSize: 12, color: COLORS.warn } }, t('presetUnknown'))
+          : h('label', { style: { ...STYLES.row, fontSize: 12, color: COLORS.secondary, cursor: 'pointer' } },
+            h('input', { type: 'checkbox', checked: presetConfirmed, onChange: function (event) { setPresetConfirmed(event.target.checked) } }),
+            t('handoffConfirmPreset')),
+        h('div', { style: STYLES.col },
+          h('div', { style: STYLES.label }, t('handoffTitle')),
+          h('input', { value: title, style: STYLES.input, onChange: function (event) { setTitle(event.target.value) } })),
+        h('div', { style: STYLES.col },
+          h('div', { style: STYLES.label }, t('handoffBody')),
+          h('textarea', { rows: 5, value: body, style: STYLES.textarea, onChange: function (event) { setBody(event.target.value) } })),
+        h(Btn, {
+          kind: 'primary', disabled: busy || !canWrite || !presetConfirmed || !title.trim() || !body.trim() || (mode === 'existing' && (!sessionId || !actualPreset)),
+          onClick: submit, 'data-testid': 'handoff-submit',
+        }, t('handoffSubmit')))
+    }
+
+    function ApprovalCard(props) {
+      const { t, T, approval, members, nowMs, canWrite, busy, onDecide } = props
+      const member = members.find(function (item) { return item.id === approval.memberId }) || null
+      const name = approval.memberName || (member ? member.name : approval.memberId)
+      const pending = approval.status === 'pending'
+      const ms = Date.parse(approval.expiresAt)
+      const expired = pending && !Number.isNaN(ms) && ms <= nowMs
+      const allowOption = (approval.options || []).find(function (option) { return option.kind === 'allow-once' }) || null
+      const rejectOption = (approval.options || []).find(function (option) { return option.kind === 'reject' }) || null
+      const statusText = t('approvalStatus_' + approval.status)
+      return h('div', { style: { ...STYLES.card, borderColor: pending ? COLORS.warn : COLORS.border }, 'data-testid': 'approval-' + approval.id },
+        h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+          h('div', { style: { fontWeight: 600 } }, t('approval') + (approval.title ? ' · ' + approval.title : '')),
+          h(Chip, { style: { color: pending ? COLORS.warn : COLORS.secondary } }, pending ? (expired ? t('approvalExpired') : statusText) : statusText)),
+        h('div', { style: { fontSize: 12, color: COLORS.secondary } }, name),
+        approval.toolName ? h('div', { style: { fontSize: 12 } }, T('approvalTool', { name: approval.toolName })) : null,
+        approval.description ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('approvalDescription', { text: approval.description })) : null,
+        approval.source ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, T('approvalSource', { source: approval.source === 'acp' ? 'ACP' : 'DSH' })) : null,
+        approval.decision ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('approvalStatus_' + (approval.status === 'allowed' ? 'allowed' : 'rejected'))) : null,
+        approval.decidedBy ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, T('approvalDecidedBy', { by: t('decidedBy_' + approval.decidedBy) })) : null,
+        pending && !expired
+          ? h('div', { style: { ...STYLES.row, marginTop: 4 } },
+            h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('approvalCountdown', { time: countdown(approval.expiresAt, nowMs) })),
+            allowOption || rejectOption ? null : h('div', { style: { fontSize: 12, color: COLORS.warn } }, t('approvalNoOptions')),
+            canWrite ? (allowOption ? h(Btn, {
+              kind: 'primary', disabled: busy,
+              onClick: function () { onDecide(approval.id, 'allow-once') },
+              'data-testid': 'approval-allow-' + approval.id,
+            }, allowOption.label || t('approvalAllowOnce')) : null) : null,
+            canWrite ? (rejectOption ? h(Btn, {
+              kind: 'danger', disabled: busy,
+              onClick: function () { onDecide(approval.id, 'reject') },
+              'data-testid': 'approval-reject-' + approval.id,
+            }, rejectOption.label || t('approvalReject')) : null) : null)
+          : null)
+    }
+
+    // ---------- main panel ----------
+
+    function HubPage(props) {
+      const t = typeof props.t === 'function' ? props.t : function (key) { return key }
+      const T = function (key, params) { return fmt(t(key), params) }
+
+      const [boot, setBoot] = useState(null)
+      const [bootError, setBootError] = useState(null)
+      const [workspaceId, setWorkspaceId] = useState('')
+      const [roomId, setRoomId] = useState('')
+      const [view, setView] = useState(null)
+      const [viewError, setViewError] = useState(null)
+      const [pollError, setPollError] = useState(false)
+      const [nowMs, setNowMs] = useState(Date.now())
+      const [composer, setComposer] = useState('')
+      const [mentions, setMentions] = useState([])
+      const [mentionQuery, setMentionQuery] = useState(null)
+      const [targets, setTargets] = useState([])
+      const [taskText, setTaskText] = useState('')
+      const [taskDirty, setTaskDirty] = useState(false)
+      const [rightTab, setRightTab] = useState('members')
+      const [rightOpen, setRightOpen] = useState(true)
+      const [dialog, setDialog] = useState(null)
+      const [toast, setToast] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [pollEpoch, setPollEpoch] = useState(0)
+      const [bootEpoch, setBootEpoch] = useState(0)
+      const [handoffTargets, setHandoffTargets] = useState(null)
+      const [loadMoreBusy, setLoadMoreBusy] = useState(false)
+      const [probeResults, setProbeResults] = useState({})
+      const [probeBusyId, setProbeBusyId] = useState(null)
+
+      const roomIdRef = useRef(roomId)
+      roomIdRef.current = roomId
+      const viewRef = useRef(view)
+      viewRef.current = view
+      const wsRef = useRef(workspaceId)
+      wsRef.current = workspaceId
+      const dialogResolver = useRef(null)
+      const toastTimerRef = useRef(null)
+      const messagesRef = useRef(null)
+      const lastMessageCountRef = useRef(0)
+      const pendingRoomRef = useRef(null)
+      const earlierRef = useRef({ roomId: '', anchor: null, cursor: 0 })
+
+      function notify(kind, text) {
+        setToast({ kind, text })
+        clearTimeout(toastTimerRef.current)
+        toastTimerRef.current = setTimeout(function () { setToast(null) }, kind === 'error' ? 8000 : 4000)
+      }
+      function errText(err) {
+        const code = err && err.code
+        const key = 'err_' + code
+        const mapped = t(key)
+        if (mapped && mapped !== key) return mapped
+        return (err && err.message) || t('err_UNKNOWN')
+      }
+      function notifyError(err) {
+        if (err && err.code === 'LOCKED') refreshBoot()
+        notify('error', errText(err))
+      }
+      function waitingOnText(waitingOn) {
+        if (!waitingOn) return '-'
+        if (typeof waitingOn === 'string') return waitingOn
+        if (typeof waitingOn === 'object') return waitingOn.lockKey || waitingOn.roomId || waitingOn.turnId || waitingOn.memberId || '-'
+        return String(waitingOn)
+      }
+      function ask(spec) {
+        return new Promise(function (resolve) {
+          dialogResolver.current = resolve
+          setDialog(spec)
+        })
+      }
+      function finishDialog(value) {
+        const resolve = dialogResolver.current
+        dialogResolver.current = null
+        setDialog(null)
+        if (resolve) resolve(value)
+      }
+      const kick = useCallback(function () { setPollEpoch(function (n) { return n + 1 }) }, [])
+      const refreshBoot = useCallback(function () { setBootEpoch(function (n) { return n + 1 }) }, [])
+
+      // clock for approval countdowns
+      useEffect(function () {
+        const timer = setInterval(function () { setNowMs(Date.now()) }, 1000)
+        return function () { clearInterval(timer) }
+      }, [])
+      useEffect(function () {
+        return function () { clearTimeout(toastTimerRef.current) }
+      }, [])
+
+      const applyBoot = useCallback(function (data) {
+        setBoot(data)
+        if (pendingRoomRef.current && data && Array.isArray(data.rooms) && data.rooms.some(function (r) { return r.id === pendingRoomRef.current })) pendingRoomRef.current = null
+        const prev = wsRef.current
+        const workspaces = data && Array.isArray(data.workspaces) ? data.workspaces : []
+        if (!prev || !workspaces.some(function (w) { return w.id === prev })) {
+          const okOne = workspaces.find(function (w) { return w.status === 'ok' }) || workspaces[0]
+          const next = okOne ? okOne.id : ''
+          wsRef.current = next
+          setWorkspaceId(next)
+        }
+      }, [])
+
+      // bootstrap polling (5s visible / 15s hidden)
+      useEffect(function () {
+        let cancelled = false
+        let timer = null
+        function schedule() {
+          if (cancelled) return
+          const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+          timer = setTimeout(function () { tick(false) }, hidden ? 15000 : 5000)
+        }
+        async function tick(initial) {
+          try {
+            const data = await apiCall('GET', '/bootstrap')
+            if (cancelled) return
+            if (initial) setBootError(null)
+            applyBoot(data)
+          } catch (err) {
+            if (cancelled) return
+            if (initial) setBootError(err)
+          }
+          schedule()
+        }
+        tick(true)
+        return function () { cancelled = true; clearTimeout(timer) }
+      }, [applyBoot, bootEpoch])
+
+      // keep current room valid when boot/workspace changes
+      useEffect(function () {
+        if (!boot) return
+        const rooms = Array.isArray(boot.rooms) ? boot.rooms : []
+        const staleRooms = Array.isArray(boot.staleRooms) ? boot.staleRooms : []
+        const exists = rooms.some(function (r) { return r.id === roomId }) || staleRooms.some(function (r) { return r.roomId === roomId })
+        if (roomId && (exists || pendingRoomRef.current === roomId)) return
+        const inWs = rooms.filter(function (r) { return r.workspaceId === workspaceId })
+        setRoomId(inWs.length > 0 ? inWs[0].id : '')
+      }, [boot, workspaceId, roomId])
+
+      // room polling (1s visible / 5s hidden) with incremental sinceSeq
+      useEffect(function () {
+        if (!roomId) {
+          setView(null); setViewError(null); setPollError(false)
+          return undefined
+        }
+        let cancelled = false
+        let timer = null
+        function schedule() {
+          if (cancelled) return
+          const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
+          timer = setTimeout(function () { tick() }, hidden ? 5000 : 1000)
+        }
+        async function tick() {
+          try {
+            const cur = viewRef.current && viewRef.current.room && viewRef.current.room.id === roomId ? viewRef.current : null
+            let data
+            let incremental = false
+            const durable = cur && Array.isArray(cur.messages) ? cur.messages.filter(function (item) { return !item.optimistic }) : []
+            if (cur && durable.length > 0) {
+              const lastSeq = durable.reduce(function (max, item) { return Math.max(max, typeof item.seq === 'number' ? item.seq : 0) }, 0)
+              data = await apiCall('GET', '/rooms/' + roomId + '?sinceSeq=' + lastSeq + '&limit=500')
+              incremental = true
+            } else {
+              data = await apiCall('GET', '/rooms/' + roomId + '?limit=200')
+            }
+            if (cancelled) return
+            setPollError(false)
+            setViewError(null)
+            setView(function (prev) {
+              const prevMessages = prev && prev.room && prev.room.id === roomId && Array.isArray(prev.messages) ? prev.messages : []
+              if (incremental && prev && prev.room && prev.room.id === roomId) {
+                const incoming = Array.isArray(data.messages) ? data.messages : []
+                const incomingReqs = new Set()
+                for (const item of incoming) if (item && item.requestId) incomingReqs.add(item.requestId)
+                const base = prevMessages.filter(function (item) { return !(item.optimistic && incomingReqs.has(item.requestId)) })
+                const byId = new Map()
+                for (const item of base) byId.set(item.id, item)
+                for (const item of incoming) byId.set(item.id, item)
+                const merged = Array.from(byId.values()).sort(function (a, b) { return a.seq - b.seq })
+                return Object.assign({}, data, { messages: merged, hasMore: prev.hasMore })
+              }
+              const optimistic = prevMessages.filter(function (item) {
+                return item.optimistic && !(Array.isArray(data.messages) && data.messages.some(function (x) { return x.requestId && x.requestId === item.requestId }))
+              })
+              if (optimistic.length === 0) return data
+              const next = (Array.isArray(data.messages) ? data.messages : []).concat(optimistic)
+              next.sort(function (a, b) { return (a.seq || 0) - (b.seq || 0) })
+              return Object.assign({}, data, { messages: next })
+            })
+          } catch (err) {
+            if (cancelled) return
+            if (err && err.status === 404) setViewError(err)
+            else setPollError(true)
+          }
+          schedule()
+        }
+        tick()
+        return function () { cancelled = true; clearTimeout(timer) }
+      }, [roomId, pollEpoch])
+
+      const room = view && view.room ? view.room : null
+      const members = room && Array.isArray(room.members) ? room.members : []
+      const definitions = boot && Array.isArray(boot.definitions) ? boot.definitions : []
+      const messages = view && Array.isArray(view.messages) ? view.messages : []
+      const memberIdsKey = members.map(function (m) { return m.id }).join(',')
+
+      // default execute targets = all current members when entering a room / member change
+      useEffect(function () {
+        const ids = members.map(function (m) { return m.id })
+        setTargets(function (prev) {
+          const kept = prev.filter(function (id) { return ids.indexOf(id) >= 0 })
+          if (kept.length > 0) return kept
+          return ids
+        })
+      }, [view && view.room ? view.room.id : '', memberIdsKey])
+
+      const lastUserText = (function () {
+        for (let i = messages.length - 1; i >= 0; i--) {
+          if (messages[i].kind === 'user') return messages[i].text || ''
+        }
+        return ''
+      })()
+      useEffect(function () {
+        if (taskDirty) return
+        setTaskText(lastUserText)
+      }, [roomId, lastUserText, taskDirty])
+
+      useEffect(function () {
+        setComposer(''); setMentions([]); setMentionQuery(null)
+        setTaskDirty(false); setTaskText(''); setProbeResults({})
+        setHandoffTargets(null)
+        lastMessageCountRef.current = 0
+        earlierRef.current = { roomId: roomId, anchor: null, cursor: 0 }
+      }, [roomId])
+
+      // handoff targets fetch when handoff tab active
+      useEffect(function () {
+        if (!roomId || rightTab !== 'handoff' || !rightOpen) return undefined
+        let cancelled = false
+        apiCall('GET', '/rooms/' + roomId + '/handoff-targets')
+          .then(function (data) { if (!cancelled) setHandoffTargets(data) })
+          .catch(function (err) { if (!cancelled) notifyError(err) })
+        return function () { cancelled = true }
+      }, [roomId, rightTab, rightOpen, pollEpoch])
+
+      const bootLocked = !!(boot && (boot.locked || boot.lock))
+      const readonly = view && view.readonly ? view.readonly : (room && room.readonly ? room.readonly : null)
+      const canWrite = !!(room && !readonly && !bootLocked && view && view.workspaceState === 'ok')
+      // Design §10: stale/missing-dir/deleted rooms stay read-only for writes but still
+      // allow deleting the room and disconnecting members (server allows both).
+      const staleOnly = !readonly || readonly.reason === 'missing-dir' || readonly.reason === 'deleted'
+      const canManageRoom = !!(room && !bootLocked && staleOnly)
+      const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
+
+      // auto-scroll message list when near bottom or room changed
+      useEffect(function () {
+        const el = messagesRef.current
+        if (!el) return
+        const count = messages.length
+        const changedRoom = lastMessageCountRef.current === 0
+        const nearBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 140
+        if (changedRoom || nearBottom) el.scrollTop = el.scrollHeight
+        lastMessageCountRef.current = count
+      }, [messages.length, roomId])
+
+      const workspaces = boot && Array.isArray(boot.workspaces) ? boot.workspaces : []
+      const rooms = boot && Array.isArray(boot.rooms) ? boot.rooms : []
+      const staleRooms = boot && Array.isArray(boot.staleRooms) ? boot.staleRooms : []
+      const workspace = workspaces.find(function (w) { return w.id === workspaceId }) || null
+      const workspaceOk = workspace && workspace.status === 'ok'
+      const workspaceRooms = rooms.filter(function (r) { return r.workspaceId === workspaceId && !r.readonly && !r.stale })
+      const validWorkspaces = workspaces.filter(function (w) { return w.status === 'ok' })
+      const missingWorkspaces = workspaces.filter(function (w) { return w.status !== 'ok' })
+      const writableWorkspaceIds = {}
+      for (const w of validWorkspaces) writableWorkspaceIds[w.id] = true
+
+      function changeWorkspace(id) {
+        wsRef.current = id
+        setWorkspaceId(id)
+        const inWs = rooms.filter(function (r) { return r.workspaceId === id })
+        setRoomId(inWs.length > 0 ? inWs[0].id : '')
+        setView(null); setViewError(null); setPollError(false)
+      }
+      function openRoom(id) {
+        if (id === roomId) return
+        setRoomId(id); setView(null); setViewError(null); setPollError(false)
+      }
+
+      async function createRoomAction() {
+        if (!workspaceId || !workspaceOk) { notify('error', t('workspaceUnavailable')); return }
+        const title = await ask({ type: 'prompt', title: t('newRoom'), label: t('roomTitle'), initial: '', placeholder: t('roomTitlePlaceholder'), confirmLabel: t('create') })
+        if (!title) return
+        try {
+          const res = await apiCall('POST', '/rooms', { workspaceId: workspaceId, title: title, requestId: newId() })
+          const id = res && res.room ? res.room.id : null
+          if (id) { pendingRoomRef.current = id; setRoomId(id); setView(null) }
+          refreshBoot()
+        } catch (err) { notifyError(err) }
+      }
+      async function renameRoomAction() {
+        if (!room) return
+        const title = await ask({ type: 'prompt', title: t('renameRoom'), label: t('roomTitle'), initial: room.title || '', placeholder: t('roomTitlePlaceholder'), confirmLabel: t('save') })
+        if (!title) return
+        try { await apiCall('PATCH', '/rooms/' + roomId, { title: title }); kick(); refreshBoot() } catch (err) { notifyError(err) }
+      }
+      async function deleteRoomAction() {
+        if (!room) return
+        const ok = await ask({ type: 'confirm', title: t('deleteRoom'), message: T('confirmDeleteRoom', { title: room.title }) + '\n' + t('confirmDeleteRoomBody'), confirmLabel: t('delete'), danger: true })
+        if (!ok) return
+        try {
+          await apiCall('DELETE', '/rooms/' + roomId, { requestId: newId() })
+          const inWs = rooms.filter(function (r) { return r.workspaceId === workspaceId && r.id !== roomId })
+          setRoomId(inWs.length > 0 ? inWs[0].id : '')
+          setView(null)
+          refreshBoot()
+        } catch (err) { notifyError(err) }
+      }
+      async function confirmRisk(details) {
+        const scope = details && details.scope === 'acp' ? 'acp' : 'parallel'
+        const rid = roomIdRef.current
+        if (!rid) return false
+        const definition = scope === 'acp'
+          ? definitions.find(function (d) { return d.id === details.definitionId })
+          : null
+        const name = definition ? (definition.displayName || definition.id) : (details && details.definitionId ? details.definitionId : '')
+        const ok = await ask({
+          type: 'confirm',
+          title: scope === 'acp' ? t('riskAcpTitle') : t('riskParallelTitle'),
+          message: scope === 'acp' ? T('riskAcpMessage', { name: name }) : t('riskParallelMessage'),
+          confirmLabel: t('riskConfirm'),
+          danger: true,
+        })
+        if (!ok) return false
+        try {
+          await apiCall('POST', '/rooms/' + rid + '/risk-confirmations', scope === 'acp'
+            ? { kind: 'acp', definitionId: details.definitionId, requestId: newId() }
+            : { kind: 'parallel', requestId: newId() })
+          return true
+        } catch (err) { notifyError(err); return false }
+      }
+      async function changeMode(next) {
+        if (!room || !canWrite) return
+        const current = room.settings && room.settings.executionMode === 'parallel' ? 'parallel' : 'serial'
+        if (current === next) return
+        if (next === 'parallel' && !(room.settings && room.settings.riskConfirmations && room.settings.riskConfirmations.parallel === true)) {
+          const ok = await confirmRisk({ scope: 'parallel' })
+          if (!ok) return
+        }
+        try {
+          await apiCall('PATCH', '/rooms/' + roomId, { settings: { executionMode: next } })
+          kick()
+        } catch (err) {
+          if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'parallel') {
+            const ok = await confirmRisk({ scope: 'parallel' })
+            if (ok) {
+              try { await apiCall('PATCH', '/rooms/' + roomId, { settings: { executionMode: 'parallel' } }); kick() } catch (e2) { notifyError(e2) }
+            } else notifyError(err)
+          } else notifyError(err)
+        }
+      }
+      async function doStop(turnId) {
+        if (!roomId) return
+        try {
+          await apiCall('POST', '/rooms/' + roomId + '/stop', Object.assign(turnId ? { turnId: turnId } : {}, { requestId: newId() }))
+          kick()
+        } catch (err) { notifyError(err); kick() }
+      }
+      async function sendMessage() {
+        const text = composer.trim()
+        if (!text || !roomId || !canWrite) return
+        const body = { text: text, requestId: newId() }
+        const mentioned = mentions.filter(function (id) { return members.some(function (m) { return m.id === id }) })
+        if (mentioned.length > 0) body.mentions = mentioned
+        const rid = roomId
+        const prevView = viewRef.current
+        const baseList = prevView && prevView.room && prevView.room.id === rid && Array.isArray(prevView.messages) ? prevView.messages : []
+        const maxSeq = baseList.filter(function (item) { return !item.optimistic }).reduce(function (max, item) { return Math.max(max, typeof item.seq === 'number' ? item.seq : 0) }, 0)
+        const optimisticId = 'optimistic-' + body.requestId
+        setView(function (prev) {
+          if (!prev || !prev.room || prev.room.id !== rid) return prev
+          const messages = Array.isArray(prev.messages) ? prev.messages : []
+          if (messages.some(function (item) { return item.id === optimisticId })) return prev
+          return Object.assign({}, prev, { messages: messages.concat([{
+            id: optimisticId, roomId: rid, seq: maxSeq + 0.5, kind: 'user',
+            author: { type: 'user', name: t('you') }, text: text, status: 'done',
+            createdAt: new Date().toISOString(), requestId: body.requestId, optimistic: true,
+          }]) })
+        })
+        setBusy(true)
+        try {
+          const res = await apiCall('POST', '/rooms/' + rid + '/messages', body)
+          setView(function (prev) {
+            if (!prev || !prev.room || prev.room.id !== rid) return prev
+            const rest = (Array.isArray(prev.messages) ? prev.messages : []).filter(function (item) { return item.id !== optimisticId })
+            const real = res && res.message ? res.message : null
+            if (!real) return Object.assign({}, prev, { messages: rest })
+            const matched = rest.some(function (item) { return item.id === real.id || (item.requestId && item.requestId === real.requestId) })
+            if (matched) {
+              const relist = rest.map(function (item) { return (item.requestId && item.requestId === real.requestId) ? real : item })
+              return Object.assign({}, prev, { messages: relist })
+            }
+            const next = rest.concat([real])
+            next.sort(function (a, b) { return (a.seq || 0) - (b.seq || 0) })
+            return Object.assign({}, prev, { messages: next })
+          })
+          setComposer(''); setMentions([]); setMentionQuery(null)
+          kick()
+        } catch (err) {
+          setView(function (prev) {
+            if (!prev || !prev.room || prev.room.id !== rid) return prev
+            return Object.assign({}, prev, { messages: (Array.isArray(prev.messages) ? prev.messages : []).filter(function (item) { return item.id !== optimisticId }) })
+          })
+          notifyError(err); kick()
+        } finally { setBusy(false) }
+      }
+      async function executeTurn(override) {
+        if (!roomId || !canWrite) return
+        const isRetry = !!(override && override.retry)
+        const targetMemberIds = isRetry
+          ? (override.turn.targetMemberIds || [])
+          : targets.filter(function (id) { return members.some(function (m) { return m.id === id }) })
+        if (targetMemberIds.length === 0) { notify('error', t('noTargets')); return }
+        const mode = isRetry
+          ? (override.turn.mode === 'parallel' ? 'parallel' : 'serial')
+          : (room.settings && room.settings.executionMode === 'parallel' ? 'parallel' : 'serial')
+        const text = isRetry ? (override.turn.taskText || '') : (taskText.trim() && taskText.trim() !== lastUserText ? taskText.trim() : '')
+        const run = function () {
+          const body = { kind: 'execution', targetMemberIds: targetMemberIds, mode: mode, requestId: newId() }
+          if (text) body.text = text
+          if (isRetry) body.taskSource = 'retry'
+          return apiCall('POST', '/rooms/' + roomId + '/turns', body)
+        }
+        setBusy(true)
+        try {
+          await run()
+          if (!isRetry) setTaskDirty(false)
+          kick()
+        } catch (err) {
+          if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'parallel') {
+            const ok = await confirmRisk({ scope: 'parallel' })
+            if (ok) {
+              try { await run(); if (!isRetry) setTaskDirty(false); kick() } catch (e2) { notifyError(e2) }
+            } else notifyError(err)
+          } else notifyError(err)
+        } finally { setBusy(false) }
+      }
+      async function decideApproval(id, decision) {
+        if (!roomId || !canWrite) return
+        setBusy(true)
+        try {
+          await apiCall('POST', '/rooms/' + roomId + '/approvals/' + id, { decision: decision, requestId: newId() })
+          kick()
+        } catch (err) { notifyError(err); kick() } finally { setBusy(false) }
+      }
+      async function addMemberAction() {
+        if (!roomId || !canWrite) return
+        const values = await ask({ type: 'member', mode: 'add', definitions: definitions })
+        if (!values) return
+        const attempt = function () {
+          const payload = Object.assign({}, values, { requestId: newId() })
+          return apiCall('POST', '/rooms/' + roomId + '/members', payload)
+        }
+        setBusy(true)
+        try {
+          await attempt()
+          notify('ok', t('memberAdded')); kick()
+        } catch (err) {
+          if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'acp') {
+            const ok = await confirmRisk(err.details)
+            if (ok) {
+              try { await attempt(); notify('ok', t('memberAdded')); kick() } catch (e2) { notifyError(e2); kick() }
+            } else notifyError(err)
+          } else notifyError(err)
+        } finally { setBusy(false) }
+      }
+      async function editMemberAction(member) {
+        if (!roomId || !canWrite) return
+        const values = await ask({ type: 'member', mode: 'edit', member: member, definitions: definitions })
+        if (!values) return
+        setBusy(true)
+        try {
+          await apiCall('PATCH', '/rooms/' + roomId + '/members/' + member.id, values)
+          notify('ok', t('memberUpdated')); kick()
+        } catch (err) { notifyError(err) } finally { setBusy(false) }
+      }
+      async function removeMemberAction(member) {
+        if (!roomId || !canWrite) return
+        const ok = await ask({ type: 'confirm', title: t('remove'), message: T('confirmRemoveMember', { name: member.name }) + '\n' + t('confirmRemoveMemberBody'), confirmLabel: t('remove'), danger: true })
+        if (!ok) return
+        setBusy(true)
+        try {
+          await apiCall('DELETE', '/rooms/' + roomId + '/members/' + member.id, { requestId: newId() })
+          notify('ok', t('memberRemoved')); kick()
+        } catch (err) { notifyError(err) } finally { setBusy(false) }
+      }
+      async function disconnectMemberAction(member) {
+        // Design §10: stale/missing-dir/deleted rooms are read-only for writes
+        // but still allow disconnecting members (the server allows it).
+        if (!roomId || !canManageRoom) return
+        const ok = await ask({ type: 'confirm', title: t('disconnect'), message: T('confirmDisconnectMember', { name: member.name }) + '\n' + t('confirmDisconnectMemberBody'), confirmLabel: t('disconnect'), danger: true })
+        if (!ok) return
+        setBusy(true)
+        try {
+          await apiCall('POST', '/rooms/' + roomId + '/members/' + member.id + '/disconnect', { requestId: newId() })
+          notify('ok', t('memberDisconnected')); kick()
+        } catch (err) { notifyError(err) } finally { setBusy(false) }
+      }
+      async function saveSettings(settingsPatch) {
+        if (!roomId || !canWrite) return
+        const nextMode = settingsPatch.executionMode
+        setBusy(true)
+        try {
+          if (nextMode === 'parallel') {
+            const need = !(room.settings && room.settings.riskConfirmations && room.settings.riskConfirmations.parallel === true)
+            if (need) {
+              const confirmed = await confirmRisk({ scope: 'parallel' })
+              if (!confirmed) { setBusy(false); return }
+            }
+          }
+          await apiCall('PATCH', '/rooms/' + roomId, { settings: settingsPatch })
+          notify('ok', t('settingsSaved')); kick()
+        } catch (err) {
+          if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'parallel') {
+            const confirmed = await confirmRisk({ scope: 'parallel' })
+            if (confirmed) {
+              try { await apiCall('PATCH', '/rooms/' + roomId, { settings: settingsPatch }); kick() } catch (e2) { notifyError(e2) }
+            } else notifyError(err)
+          } else notifyError(err)
+        } finally { setBusy(false) }
+      }
+      async function probeDefinition(def) {
+        if (probeBusyId) return
+        setProbeBusyId(def.id)
+        try {
+          const res = await apiCall('POST', '/definitions/' + encodeURIComponent(def.id) + '/probe', { requestId: newId() })
+          setProbeResults(function (prev) { return Object.assign({}, prev, { [def.id]: res }) })
+        } catch (err) { notifyError(err) } finally { setProbeBusyId(null) }
+      }
+      async function sendHandoff(values, errorKind) {
+        if (errorKind) {
+          if (errorKind === 'title') notify('error', t('handoffTitleRequired'))
+          else if (errorKind === 'body') notify('error', t('handoffBodyRequired'))
+          else notify('error', t('handoffNeedTarget'))
+          return
+        }
+        if (!roomId || !values) return
+        setBusy(true)
+        const payload = Object.assign({}, values, { requestId: newId() })
+        const settle = function (res) {
+          if (res && res.handoff && res.handoff.status === 'failed') {
+            notify('error', t('handoffFailed') + (res.handoff.error ? ' — ' + res.handoff.error : ''))
+          } else notify('ok', t('handoffSent'))
+          kick()
+        }
+        try {
+          settle(await apiCall('POST', '/rooms/' + roomId + '/handoffs', payload))
+        } catch (err) {
+          if (err && err.code === 'PRESET_CONFIRM_REQUIRED' && err.details) {
+            const preset = err.details.preset
+            if (typeof preset === 'string' && preset.length > 0) {
+              const ok = await ask({ type: 'confirm', title: t('presetRiskTitle'), message: T('presetRiskMessage', { preset: preset }), confirmLabel: t('confirm') })
+              if (ok) {
+                const target = Object.assign({}, values.target, { acknowledgedAgentPreset: preset })
+                try {
+                  settle(await apiCall('POST', '/rooms/' + roomId + '/handoffs', Object.assign({}, values, { target: target, requestId: newId() })))
+                } catch (e2) { notifyError(e2); kick() }
+              }
+            } else notify('error', t('presetUnknown'))
+          } else notifyError(err)
+        } finally { setBusy(false) }
+      }
+      async function loadEarlier() {
+        if (!roomId || loadMoreBusy) return
+        const cur = viewRef.current
+        if (!cur || !Array.isArray(cur.messages) || cur.messages.length === 0) return
+        const real = cur.messages.filter(function (item) { return !item.optimistic })
+        const earliest = real.length > 0 ? real[0].seq : null
+        if (typeof earliest !== 'number') return
+        if (earlierRef.current.roomId !== roomId) earlierRef.current = { roomId: roomId, anchor: earliest, cursor: 0 }
+        if (earlierRef.current.anchor === null) earlierRef.current.anchor = earliest
+        const anchor = earlierRef.current.anchor
+        if (!(anchor > 0)) return
+        setLoadMoreBusy(true)
+        try {
+          const collected = []
+          let seq = earlierRef.current.cursor
+          let reached = false
+          for (let i = 0; i < 20; i++) {
+            const data = await apiCall('GET', '/rooms/' + roomId + '?sinceSeq=' + seq + '&limit=500')
+            const list = Array.isArray(data.messages) ? data.messages : []
+            collected.push.apply(collected, list)
+            const last = list.reduce(function (max, item) { return Math.max(max, item.seq) }, seq)
+            if (list.length === 0 || !data.hasMore || last >= anchor - 1) { reached = true; seq = last; break }
+            seq = last
+          }
+          earlierRef.current.cursor = reached ? 0 : seq
+          if (reached) earlierRef.current.anchor = 0
+          setView(function (prev) {
+            if (!prev || !prev.room || prev.room.id !== roomId) return prev
+            const byId = new Map()
+            for (const item of prev.messages) byId.set(item.id, item)
+            for (const item of collected) byId.set(item.id, item)
+            const merged = Array.from(byId.values()).sort(function (a, b) { return a.seq - b.seq })
+            return Object.assign({}, prev, { messages: merged, hasMore: reached ? false : prev.hasMore })
+          })
+        } catch (err) { notifyError(err) } finally { setLoadMoreBusy(false) }
+      }
+
+      function onComposerChange(value) {
+        setComposer(value)
+        const match = /@([^\s@]*)$/.exec(value)
+        setMentionQuery(match ? match[1] : null)
+      }
+      function pickMention(member) {
+        const match = /@([^\s@]*)$/.exec(composer)
+        const next = match ? composer.slice(0, match.index) + '@' + member.name + ' ' : composer
+        setComposer(next)
+        setMentionQuery(null)
+        setMentions(function (prev) { return prev.indexOf(member.id) >= 0 ? prev : prev.concat(member.id) })
+      }
+      function removeMention(id) {
+        setMentions(function (prev) { return prev.filter(function (item) { return item !== id }) })
+      }
+
+      // ---------- derived render data ----------
+
+      const lastUserIndex = (function () {
+        for (let i = messages.length - 1; i >= 0; i--) if (messages[i].kind === 'user') return i
+        return -1
+      })()
+      const queued = view && Array.isArray(view.queue) ? view.queue : []
+      const turns = view && Array.isArray(view.turns) ? view.turns : []
+      const approvals = view && Array.isArray(view.approvals) ? view.approvals : []
+      const handoffs = view && Array.isArray(view.handoffs) ? view.handoffs : []
+      const pendingApprovals = approvals.filter(function (item) { return item.status === 'pending' })
+      const recentApprovals = approvals.filter(function (item) { return item.status !== 'pending' }).slice(-3)
+      const recentHandoffs = handoffs.slice(-3).reverse()
+      const failedTurns = turns.filter(function (item) { return item.state === 'failed' || item.state === 'cancelled' }).slice(-3).reverse()
+      const runningTurns = turns.filter(function (item) { return item.state === 'running' || item.state === 'queued' })
+      const activeMembers = members.filter(function (m) { return m.status === 'thinking' || m.status === 'running-tool' || m.status === 'waiting-approval' })
+      const mentionCandidates = mentionQuery === null ? [] : members.filter(function (m) {
+        const q = mentionQuery.toLowerCase()
+        if (q.length === 0) return true
+        return (m.name || '').toLowerCase().indexOf(q) >= 0 || (m.roleTag || '').toLowerCase().indexOf(q) >= 0
+      })
+
+      // ---------- render ----------
+
+      const banners = []
+      if (bootError) {
+        banners.push(h(Banner, { key: 'boot-error', kind: 'error' }, T('bootError', { message: errText(bootError) })))
+      }
+      if (bootLocked) {
+        banners.push(h(Banner, { key: 'locked', kind: 'warn' }, t('lockedBanner')))
+      }
+      if (boot && Array.isArray(boot.startupWarnings) && boot.startupWarnings.length > 0) {
+        banners.push(h(Banner, { key: 'startup-warnings', kind: 'warn' },
+          t('startupWarnings') + ':\n' + boot.startupWarnings.join('\n')))
+      }
+      if (boot && boot.integrity && boot.integrity.status !== 'ok') {
+        const st = boot.integrity
+        banners.push(h(Banner, { key: 'integrity', kind: st.paused ? 'error' : 'warn' },
+          t('integrityTitle') + ': ' + st.status + (st.message ? ' — ' + st.message : '')))
+      }
+      if (pollError) {
+        banners.push(h(Banner, { key: 'poll-error', kind: 'warn' }, t('connectionLost')))
+      }
+      if (readonly) {
+        banners.push(h(Banner, { key: 'readonly', kind: 'warn' },
+          T('staleBanner', { message: readonly.message || ('reason: ' + readonly.reason) }) + '\n' + t('readonlyHint')))
+      }
+      if (viewError) {
+        banners.push(h(Banner, { key: 'view-error', kind: 'error' }, T('viewError', { message: errText(viewError) })))
+      }
+
+      const header = h('div', { style: STYLES.header },
+        h('div', { style: { ...STYLES.row, minWidth: 0 } },
+          h('span', { style: { fontSize: 12, color: COLORS.secondary } }, t('workspace')),
+          h('select', {
+            value: workspaceId, style: { ...STYLES.input, width: 'auto', maxWidth: 280 },
+            'aria-label': t('workspace'), 'data-testid': 'workspace-select',
+            onChange: function (event) { changeWorkspace(event.target.value) },
+          },
+          validWorkspaces.length > 0 ? h('optgroup', { label: t('workspaces') }, validWorkspaces.map(function (w) {
+            return h('option', { key: w.id, value: w.id }, w.title + (w.status === 'ok' ? '' : ' [' + w.status + ']'))
+          })) : null,
+          missingWorkspaces.length > 0 ? h('optgroup', { label: t('staleRooms') }, missingWorkspaces.map(function (w) {
+            return h('option', { key: w.id, value: w.id, disabled: true }, w.title + ' [' + w.status + ']')
+          })) : null)),
+        h('span', { key: 'spacer', style: { flex: 1 } }),
+        boot && workspaces.length === 0 ? h('span', { style: { fontSize: 12, color: COLORS.secondary } }, t('noWorkspaces')) : null,
+        h(Btn, { kind: 'primary', disabled: busy || !workspaceOk || bootLocked, onClick: createRoomAction, 'data-testid': 'new-room' }, t('newRoom')),
+          room ? h('div', { style: { ...STYLES.row, marginLeft: 6 } },
+          h('span', { style: { fontWeight: 600, fontSize: 14, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: room.title }, room.title),
+          h(Chip, null, T('memberCount', { count: members.length })),
+          h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: renameRoomAction }, t('rename')),
+          h(Btn, { kind: 'ghost', disabled: busy || !canManageRoom, onClick: deleteRoomAction }, t('delete'))) : null,
+        room ? h('div', { style: STYLES.row },
+          h(Btn, {
+            kind: room.settings && room.settings.executionMode === 'parallel' ? 'primary' : 'default',
+            disabled: busy || !canWrite,
+            'data-testid': 'mode-toggle',
+            onClick: function () { changeMode(room.settings && room.settings.executionMode === 'parallel' ? 'serial' : 'parallel') },
+          }, (room.settings && room.settings.executionMode === 'parallel' ? t('modeParallel') : t('modeSerial'))),
+          h('div', { style: STYLES.row, title: members.map(function (m) { return m.name }).join('、') },
+            members.slice(0, 6).map(function (m) {
+              return h('span', {
+                key: m.id, title: m.name + ' · ' + t('memberStatus_' + String(m.status).replace(/-/g, '_')),
+                style: {
+                  width: 24, height: 24, borderRadius: '50%', display: 'inline-flex', alignItems: 'center',
+                  justifyContent: 'center', fontSize: 11, background: COLORS.layer2, border: '1px solid ' + COLORS.border,
+                  color: m.status === 'error' ? COLORS.error : COLORS.primary,
+                },
+              }, (m.name || '?').slice(0, 1).toUpperCase())
+            }),
+            members.length > 6 ? h('span', { style: { fontSize: 11, color: COLORS.secondary } }, '+' + (members.length - 6)) : null),
+          runningTurns.length > 0 ? h(Btn, { kind: 'danger', disabled: busy || !canWrite, onClick: function () { doStop() }, 'data-testid': 'stop-all' }, t('stopAll')) : null) : null,
+        h(Btn, { kind: 'ghost', onClick: function () { setRightOpen(function (v) { return !v }) } }, rightOpen ? t('panelToggle') : t('panelToggleOpen')))
+
+      const leftPanel = h('div', { style: STYLES.left },
+        h('div', { style: { padding: '10px 10px 4px', fontSize: 12, color: COLORS.secondary } }, t('rooms')),
+        h('div', { style: STYLES.leftList, 'data-testid': 'room-list' },
+          workspaceRooms.length === 0 ? h('div', { style: { padding: '4px 6px', fontSize: 12, color: COLORS.secondary } }, t('noRooms')) : null,
+          workspaceRooms.map(function (r) {
+            const active = r.id === roomId
+            const stale = r.stale || (r.readonly && r.readonly.reason)
+            return h('button', {
+              key: r.id, type: 'button',
+              'data-testid': 'room-' + r.id,
+              style: Object.assign({}, STYLES.roomItem, active ? STYLES.roomItemActive : {}),
+              onClick: function () { openRoom(r.id) },
+              title: r.title,
+            },
+            h('span', {
+              style: {
+                width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
+                background: stale ? COLORS.warn : COLORS.success,
+              },
+            }),
+            h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.title),
+            h('span', { style: { fontSize: 10, color: COLORS.tertiary, flexShrink: 0 } }, fmtTime(r.updatedAt)))
+          }),
+          staleRooms.length > 0
+            ? h('div', { style: { marginTop: 8, fontSize: 11, color: COLORS.secondary } }, t('staleRooms'))
+            : null,
+          staleRooms.map(function (s) {
+            const active = s.roomId === roomId
+            const label = s.reason === 'missing-dir' ? t('staleMissingDir')
+              : s.reason === 'deleted' ? t('staleDeleted')
+                : (s.readonly && s.readonly.message) || t('staleCorrupt')
+            return h('button', {
+              key: 'stale-' + s.roomId, type: 'button',
+              style: Object.assign({}, STYLES.roomItem, active ? STYLES.roomItemActive : {}),
+              onClick: function () { openRoom(s.roomId) },
+              title: label,
+            },
+            h('span', { style: { width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: COLORS.warn } }),
+            h('span', { style: { flex: 1, minWidth: 0 } },
+              h('span', { style: { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, s.title || s.roomId),
+              h('span', { style: { display: 'block', fontSize: 10, color: COLORS.tertiary } }, label)))
+          })))
+
+      const messageNodes = []
+      if (room && view && messages.length === 0) {
+        messageNodes.push(h('div', { key: 'empty-messages', style: STYLES.systemRow }, t('noMessages')))
+      }
+      if (view && view.hasMore && messages.length > 0) {
+        messageNodes.push(h('div', { key: 'load-more', style: { display: 'flex', justifyContent: 'center' } },
+          h(Btn, { disabled: loadMoreBusy, onClick: loadEarlier, 'data-testid': 'load-earlier' }, loadMoreBusy ? t('loadingMore') : t('loadMore'))))
+      }
+      messages.forEach(function (m) {
+        if (m.kind === 'system') {
+          messageNodes.push(h('div', { key: m.id, style: STYLES.systemRow, 'data-testid': 'message-' + m.id }, m.text || ''))
+          return
+        }
+        if (m.kind === 'handoff') {
+          messageNodes.push(h('div', { key: m.id, style: STYLES.card, 'data-testid': 'message-' + m.id },
+            h('div', { style: { fontWeight: 600 } }, m.text || t('handoff')),
+            h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, fmtTime(m.createdAt))))
+          return
+        }
+        if (m.kind === 'approval') {
+          messageNodes.push(h('div', { key: m.id, style: STYLES.card, 'data-testid': 'message-' + m.id },
+            h('div', { style: { fontWeight: 600 } }, m.text || t('approval')),
+            h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, fmtTime(m.createdAt))))
+          return
+        }
+        const isUser = m.author && m.author.type === 'user'
+        const authorMember = m.author && m.author.memberId ? members.find(function (x) { return x.id === m.author.memberId }) : null
+        const roleTag = authorMember && authorMember.roleTag ? authorMember.roleTag : null
+        const name = (m.author && m.author.name) || (isUser ? t('you') : authorMember ? authorMember.name : t('system'))
+        const failed = m.status === 'failed'
+        const metaText = m.meta && typeof m.meta === 'object' && typeof m.meta.error === 'string' ? m.meta.error : ''
+        const isLastUser = m.kind === 'user' && messages.indexOf(m) === lastUserIndex
+        messageNodes.push(h('div', {
+          key: m.id, style: Object.assign({}, STYLES.bubbleRow, { justifyContent: isUser ? 'flex-end' : 'flex-start' }),
+          'data-testid': 'message-' + m.id,
+        },
+        h('div', {
+          style: Object.assign({}, STYLES.bubble, {
+            background: isUser ? COLORS.layer2 : COLORS.layer1,
+            borderColor: failed ? COLORS.error : (isLastUser ? COLORS.brand : COLORS.border),
+          }),
+        },
+        h('div', { style: { ...STYLES.row, marginBottom: 2, fontSize: 11, color: COLORS.secondary } },
+          h('span', { style: { fontWeight: 600 } }, isUser ? name : '@' + name),
+          roleTag ? h(Chip, null, roleTag) : null,
+          h('span', null, fmtTime(m.createdAt)),
+          failed ? h(Chip, { style: { color: COLORS.error } }, t('failedTitle')) : null,
+          isLastUser ? h(Chip, null, t('taskLabel')) : null),
+        h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, m.text || ''),
+        failed ? h('div', { style: { marginTop: 4, fontSize: 11, color: COLORS.error, whiteSpace: 'pre-wrap' } },
+          metaText + (authorMember ? '\n' + T('logPath', { memberId: authorMember.id }) : '')) : null)))
+      })
+
+      // activity line
+      if (activeMembers.length > 0 && room) {
+        messageNodes.push(h('div', { key: 'activity', style: { fontSize: 12, color: COLORS.secondary, whiteSpace: 'pre-wrap' } },
+          activeMembers.map(function (m) {
+            if (m.status === 'thinking') return T('activityThinking', { name: m.name })
+            if (m.status === 'running-tool') return T('activityRunningTool', { name: m.name })
+            return T('activityWaitingApproval', { name: m.name })
+          }).join('\n')))
+      }
+      // queued turns
+      if (queued.length > 0) {
+        messageNodes.push(h('div', { key: 'queued', style: STYLES.card },
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('queuedTurns')),
+          queued.map(function (item) {
+            return h('div', { key: item.turnId, style: { ...STYLES.row, justifyContent: 'space-between', fontSize: 12 } },
+              h('span', null, T('queueOrder', { waitingOn: waitingOnText(item.waitingOn), position: item.position })),
+              canWrite ? h(Btn, { kind: 'ghost', disabled: busy, onClick: function () { doStop(item.turnId) } }, t('cancelQueued')) : null)
+          })))
+      }
+      // approvals: pending + recent decided
+      const approvalNodes = pendingApprovals.concat(recentApprovals)
+      if (approvalNodes.length > 0 && room) {
+        messageNodes.push(h('div', { key: 'approvals', style: STYLES.col },
+          approvalNodes.map(function (approval) {
+            return h(ApprovalCard, {
+              key: approval.id, t: t, T: T, approval: approval, members: members, nowMs: nowMs,
+              canWrite: canWrite, busy: busy, onDecide: decideApproval,
+            })
+          })))
+      }
+      // recent handoffs
+      if (recentHandoffs.length > 0) {
+        messageNodes.push(h('div', { key: 'handoffs', style: STYLES.col },
+          h('div', { style: { fontSize: 12, color: COLORS.secondary } }, t('handoffsRecent')),
+          recentHandoffs.map(function (item) {
+            return h('div', { key: item.id, style: STYLES.card },
+              h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+                h('span', { style: { fontWeight: 600 } }, item.title || t('handoff')),
+                h(Chip, { style: { color: item.status === 'injected' ? COLORS.success : COLORS.error } }, t('handoffStatus_' + item.status))),
+              h('div', { style: { fontSize: 11, color: COLORS.tertiary } },
+                (item.target && item.target.mode === 'existing' ? t('handoffTargetExisting') + ' · ' + (item.targetSessionId || item.target.sessionId || '') : t('handoffTargetNew') + (item.target && item.target.agentPreset ? ' · ' + item.target.agentPreset : '')) + ' · ' + fmtTime(item.createdAt)),
+              item.error ? h('div', { style: { fontSize: 11, color: COLORS.error, whiteSpace: 'pre-wrap' } }, item.error) : null,
+              h('div', { style: { fontSize: 12, color: COLORS.secondary, whiteSpace: 'pre-wrap', maxHeight: 120, overflow: 'hidden' } }, item.body || ''))
+          })))
+      }
+      // failed/cancelled turns with retry
+      if (failedTurns.length > 0) {
+        messageNodes.push(h('div', { key: 'failed-turns', style: STYLES.col },
+          failedTurns.map(function (turn) {
+            const names = (turn.targetMemberIds || []).map(function (id) {
+              const m = members.find(function (x) { return x.id === id })
+              return m ? m.name : id
+            }).join('、')
+            return h('div', { key: turn.id, style: { ...STYLES.card, borderColor: COLORS.error } },
+              h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+                h('span', { style: { fontWeight: 600 } }, t('turnState_' + turn.state) + (names ? ' · ' + names : '')),
+                canWrite ? h(Btn, {
+                  kind: 'default', disabled: busy,
+                  title: t('retryTurnHint'),
+                  'data-testid': 'retry-turn',
+                  onClick: function () { executeTurn({ retry: true, turn: turn }) },
+                }, t('retryTurn')) : null),
+              turn.error ? h('div', { style: { fontSize: 12, color: COLORS.error, whiteSpace: 'pre-wrap' } }, turn.error) : null,
+              (turn.targetMemberIds || []).length > 0
+                ? h('div', { style: { fontSize: 11, color: COLORS.secondary, whiteSpace: 'pre-wrap' } },
+                  turn.targetMemberIds.map(function (id) { return T('logPath', { memberId: id }) }).join('\n'))
+                : null)
+          })))
+      }
+
+      const composerArea = room
+        ? h('div', { style: STYLES.composer },
+          h('div', { style: STYLES.col },
+            h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+              h('div', { style: STYLES.label }, t('taskLabel')),
+              taskDirty ? h(Btn, {
+                kind: 'ghost',
+                onClick: function () { setTaskDirty(false); setTaskText(lastUserText) },
+              }, t('taskReset')) : null),
+            h('textarea', {
+              rows: 2, value: taskText, style: STYLES.textarea, placeholder: t('taskPlaceholder'),
+              disabled: !canWrite, 'data-testid': 'task-text',
+              onChange: function (event) { setTaskText(event.target.value); setTaskDirty(event.target.value !== lastUserText) },
+            }),
+            h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('taskHint'))),
+          h('div', { style: STYLES.col },
+            h('div', { style: STYLES.label }, t('targets') + ' — ' + t('targetsHint')),
+            members.length === 0
+              ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, t('noMembers'))
+              : h('div', { style: STYLES.row },
+                members.map(function (m) {
+                  const checked = targets.indexOf(m.id) >= 0
+                  return h('label', { key: m.id, style: { ...STYLES.row, fontSize: 12, cursor: 'pointer' } },
+                    h('input', {
+                      type: 'checkbox', checked: checked,
+                      onChange: function () {
+                        setTargets(function (prev) {
+                          return prev.indexOf(m.id) >= 0 ? prev.filter(function (id) { return id !== m.id }) : prev.concat([m.id])
+                        })
+                      },
+                    }),
+                    m.name)
+                }))),
+          mentionCandidates.length > 0
+            ? h('div', { style: { ...STYLES.card, maxHeight: 120, overflowY: 'auto', padding: 6 } },
+              h('div', { style: { fontSize: 11, color: COLORS.secondary, marginBottom: 4 } }, t('mentionPick')),
+              mentionCandidates.map(function (m) {
+                return h('button', {
+                  key: m.id, type: 'button',
+                  style: { ...STYLES.roomItem, padding: '4px 8px' },
+                  onClick: function () { pickMention(m) },
+                }, m.name + (m.roleTag ? ' · ' + m.roleTag : ''))
+              }))
+            : null,
+          mentions.length > 0
+            ? h('div', { style: STYLES.row },
+              mentions.map(function (id) {
+                const m = members.find(function (x) { return x.id === id })
+                return h(Chip, { key: id }, '@' + (m ? m.name : id) + ' ',
+                  h('button', {
+                    type: 'button', 'aria-label': t('mentionRemove'),
+                    style: { border: 'none', background: 'transparent', color: COLORS.secondary, cursor: 'pointer', padding: 0, fontSize: 12 },
+                    onClick: function () { removeMention(id) },
+                  }, '\u00d7'))
+              })) : null,
+          h('textarea', {
+            rows: 3, value: composer, style: STYLES.textarea, placeholder: t('composerPlaceholder'),
+            disabled: !canWrite, 'data-testid': 'composer',
+            onChange: function (event) { onComposerChange(event.target.value) },
+            onKeyDown: function (event) {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); sendMessage() }
+            },
+          }),
+          h('div', { style: STYLES.row },
+            h(Btn, { kind: 'primary', disabled: busy || !canWrite || !composer.trim(), onClick: sendMessage, 'data-testid': 'send' }, t('send')),
+            h(Btn, { kind: 'primary', disabled: busy || !canWrite || members.length === 0 || targets.length === 0, onClick: function () { executeTurn() }, 'data-testid': 'execute' }, busy ? t('executing') : t('execute')),
+            runningTurns.length > 0 ? h(Btn, { kind: 'danger', disabled: busy || !canWrite, onClick: function () { doStop() }, 'data-testid': 'stop' }, t('stop')) : null,
+            h('span', { style: { flex: 1 } })))
+        : null
+
+      const center = h('div', { style: STYLES.center },
+        !room
+          ? h('div', { style: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: COLORS.secondary, padding: 20, textAlign: 'center' } },
+            workspaces.length === 0 ? t('noWorkspaces') : t('noRoomSelected'))
+          : h('div', { style: STYLES.messages, ref: messagesRef, 'data-testid': 'message-stream' }, messageNodes),
+        composerArea)
+
+      const tabs = [
+        ['members', t('tabsMembers')],
+        ['settings', t('tabsSettings')],
+        ['definitions', t('tabsDefinitions')],
+        ['handoff', t('tabsHandoff')],
+      ]
+      let rightBody = null
+      if (rightTab === 'members') {
+        rightBody = h(MembersPanel, {
+          t: t, room: room, definitions: definitions, canWrite: canWrite, canManage: canManageRoom, busy: busy,
+          onAdd: addMemberAction, onEdit: editMemberAction, onRemove: removeMemberAction, onDisconnect: disconnectMemberAction,
+        })
+      } else if (rightTab === 'settings') {
+        rightBody = room ? h(SettingsPanel, { t: t, view: view, canWrite: canWrite, busy: busy, onSave: saveSettings }) : null
+      } else if (rightTab === 'definitions') {
+        rightBody = h(DefinitionsPanel, {
+          t: t, definitions: definitions, probeResults: probeResults,
+          onProbe: probeDefinition, busy: busy || !!probeBusyId, canProbe: canProbe,
+        })
+      } else if (rightTab === 'handoff') {
+        rightBody = room ? h(HandoffPanel, {
+          t: t, T: T, roomId: roomId, targetsData: handoffTargets, canWrite: canWrite, busy: busy,
+          onSend: sendHandoff,
+        }) : null
+      }
+      const rightPanel = rightOpen
+        ? h('div', { style: STYLES.right, 'data-testid': 'right-panel' },
+          h('div', { style: STYLES.rightTabs },
+            tabs.map(function (entry) {
+              return h('button', {
+                key: entry[0], type: 'button',
+                style: Object.assign({}, STYLES.tab, rightTab === entry[0] ? STYLES.tabActive : {}),
+                'data-testid': 'tab-' + entry[0],
+                onClick: function () { setRightTab(entry[0]) },
+              }, entry[1])
+            })),
+          h('div', { style: STYLES.rightBody }, rightBody))
+        : null
+
+      return h('div', { style: STYLES.root, 'data-testid': 'hub-root' },
+        header,
+        banners,
+        h('div', { style: STYLES.body }, leftPanel, center, rightPanel),
+        h(DialogHost, { dialog: dialog, t: t, onDone: finishDialog }),
+        toast ? h('div', {
+          role: 'status',
+          'data-testid': 'toast',
+          style: Object.assign({}, STYLES.toast, {
+            borderColor: toast.kind === 'error' ? COLORS.error : (toast.kind === 'ok' ? COLORS.success : COLORS.border),
+          }),
+        }, toast.text) : null)
+    }
+
+    function HubIcon(props) {
+      const size = props && props.size ? props.size : 18
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+      h('circle', { cx: 8.5, cy: 9, r: 2.8 }),
+      h('circle', { cx: 15.5, cy: 9, r: 2.8 }),
+      h('path', { d: 'M3.5 18.5c.5-2.6 2.5-4.2 5-4.2s4.5 1.6 5 4.2' }),
+      h('path', { d: 'M14 14.6c2.5-.3 4.6 1.2 5.2 3.9' }))
+    }
+
     return {
-      inject: [],
-      apply() {},
-    };
+      inject: ['slots', 'layout', 'locale'],
+      apply(ctx) {
+        ctx.effect(function () {
+          return ctx.locale.register(NS, MESSAGES)
+        }, 'agent-hub: locale dictionaries')
+        const t = ctx.locale.bind(NS)
+
+        ctx.slots.inject('sidebar.panellist', function () {
+          return ctx.slots.register({
+            name: 'sidebar.panellist',
+            id: PANEL_ID,
+            order: 50,
+            label: function () { return t('panel') },
+            locale: NS,
+          }, HubIcon)
+        })
+
+        ctx.slots.inject('main', function () {
+          return ctx.slots.register({
+            name: 'main',
+            key: PANEL_ID,
+            locale: NS,
+            inject: function () { return { t: t } },
+          }, HubPage)
+        })
+      },
+    }
   },
-});
+})
