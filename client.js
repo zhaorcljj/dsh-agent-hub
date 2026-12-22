@@ -328,8 +328,6 @@ window.__ModuleLoader__.load({
         err_RISK_CONFIRMATION_INVALID: '风险确认参数无效',
         err_DEFINITIONS_UNCONFIRMED: '成员定义完整性未确认，probe 已暂停',
         err_PRESET_CONFIRM_REQUIRED: '需要先确认目标 agent preset',
-        err_AGENT_PRESET_NO_DEFAULT: '没有默认 agent preset',
-        err_AGENT_PRESET_NOT_FOUND: 'agent preset 不存在',
         'err_agent-preset/no-default': '没有默认 agent preset',
         'err_agent-preset/not-found': 'agent preset 不存在',
         err_PROBE_RATE_LIMITED: '探测过于频繁，请稍后再试',
@@ -556,8 +554,6 @@ window.__ModuleLoader__.load({
         err_RISK_CONFIRMATION_INVALID: 'Invalid risk confirmation',
         err_DEFINITIONS_UNCONFIRMED: 'Definitions integrity is unconfirmed; probe is paused',
         err_PRESET_CONFIRM_REQUIRED: 'Confirm the target agent preset first',
-        err_AGENT_PRESET_NO_DEFAULT: 'No default agent preset',
-        err_AGENT_PRESET_NOT_FOUND: 'Agent preset not found',
         'err_agent-preset/no-default': 'No default agent preset',
         'err_agent-preset/not-found': 'Agent preset not found',
         err_PROBE_RATE_LIMITED: 'Probe rate limited; try again later',
@@ -1038,7 +1034,6 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         if (!targetsData) return
-        setConfirmedPreset(undefined)
         setPreset(function (prev) { return prev || targetsData.defaultAgentPreset || '' })
         setSessionId(function (prev) {
           if (prev && targetsData.targets && targetsData.targets.some(function (item) { return item.sessionId === prev })) return prev
@@ -1058,6 +1053,12 @@ window.__ModuleLoader__.load({
       const actualPreset = mode === 'existing'
         ? (selectedTarget && selectedTarget.agentPreset ? selectedTarget.agentPreset : null)
         : (preset || defaultPreset || null)
+
+      // Clear the preset confirmation only when the effective preset inputs change;
+      // a routine targets refresh must not discard a confirmation the user just gave (L-095).
+      useEffect(function () {
+        setConfirmedPreset(undefined)
+      }, [mode, sessionId, preset, actualPreset])
 
       function submit() {
         if (!title.trim()) { onSend(null, 'title'); return }
@@ -1308,7 +1309,8 @@ window.__ModuleLoader__.load({
       // room polling (1s visible / 5s hidden) with incremental sinceSeq
       useEffect(function () {
         if (!roomId) {
-          setView(null); setViewError(null); setPollError(false)
+          // Keep viewError so a 404 error banner survives clearing roomId (L-083).
+          setView(null); setPollError(false)
           return undefined
         }
         let cancelled = false
@@ -1345,7 +1347,9 @@ window.__ModuleLoader__.load({
                 for (const item of base) byId.set(item.id, item)
                 for (const item of incoming) byId.set(item.id, item)
                 const merged = Array.from(byId.values()).sort(function (a, b) { return a.seq - b.seq })
-                return Object.assign({}, data, { messages: merged, hasMore: !!(data.hasMore || prev.hasMore) })
+                // An incremental fetch's hasMore describes newer messages, not older
+                // history; keep the history flag so "load earlier" cannot get stuck (L-082).
+                return Object.assign({}, data, { messages: merged, hasMore: !!prev.hasMore })
               }
               const optimistic = prevMessages.filter(function (item) {
                 return item.optimistic && !(Array.isArray(data.messages) && data.messages.some(function (x) { return x.requestId && x.requestId === item.requestId }))
@@ -1397,6 +1401,7 @@ window.__ModuleLoader__.load({
         setComposer(''); setMentions([]); setMentionQuery(null)
         setTaskDirty(false); setTaskText(''); setProbeResults({})
         setHandoffTargets(null)
+        setLoadMoreBusy(false); setLoadMorePartial(null)
         lastMessageCountRef.current = 0
         earlierRef.current = { roomId: roomId, anchor: null, cursor: 0 }
       }, [roomId])
@@ -1414,10 +1419,9 @@ window.__ModuleLoader__.load({
       const bootLocked = !!(boot && (boot.locked || boot.lock))
       const readonly = view && view.readonly ? view.readonly : (room && room.readonly ? room.readonly : null)
       const canWrite = !!(room && !readonly && !bootLocked && view && view.workspaceState === 'ok')
-      // Design §10: stale/missing-dir/deleted rooms stay read-only for writes but still
-      // allow deleting the room and disconnecting members (server allows both).
-      const staleOnly = !readonly || readonly.reason === 'missing-dir' || readonly.reason === 'deleted'
-      const canManageRoom = !!(room && !bootLocked && staleOnly)
+      // Read-only rooms keep writes blocked, but deleting the room and disconnecting
+      // members stay allowed for every readonly reason (L-084; server allows both).
+      const canManageRoom = !!(room && !bootLocked)
       const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
 
       // auto-scroll message list when near bottom or room changed
@@ -1746,12 +1750,13 @@ window.__ModuleLoader__.load({
       }
       async function loadEarlier() {
         if (!roomId || loadMoreBusy) return
+        const targetRoomId = roomId
         const cur = viewRef.current
         if (!cur || !Array.isArray(cur.messages) || cur.messages.length === 0) return
         const real = cur.messages.filter(function (item) { return !item.optimistic })
         const earliest = real.length > 0 ? real[0].seq : null
         if (typeof earliest !== 'number') return
-        if (earlierRef.current.roomId !== roomId) earlierRef.current = { roomId: roomId, anchor: earliest, cursor: 0 }
+        if (earlierRef.current.roomId !== targetRoomId) earlierRef.current = { roomId: targetRoomId, anchor: earliest, cursor: 0 }
         if (earlierRef.current.anchor === null) earlierRef.current.anchor = earliest
         const anchor = earlierRef.current.anchor
         if (!(anchor > 0)) return
@@ -1761,25 +1766,27 @@ window.__ModuleLoader__.load({
           let seq = earlierRef.current.cursor
           let reached = false
           for (let i = 0; i < 20; i++) {
-            const data = await apiCall('GET', '/rooms/' + pathId(roomId) + '?sinceSeq=' + seq + '&limit=500')
+            const data = await apiCall('GET', '/rooms/' + pathId(targetRoomId) + '?sinceSeq=' + seq + '&limit=500')
+            if (roomIdRef.current !== targetRoomId) return
             const list = Array.isArray(data.messages) ? data.messages : []
             collected.push.apply(collected, list)
             const last = list.reduce(function (max, item) { return Math.max(max, item.seq) }, seq)
             if (list.length === 0 || !data.hasMore || last >= anchor - 1) { reached = true; seq = last; break }
             seq = last
           }
+          if (roomIdRef.current !== targetRoomId) return
           earlierRef.current.cursor = reached ? 0 : seq
           if (reached) earlierRef.current.anchor = 0
           setLoadMorePartial(reached ? null : seq)
           setView(function (prev) {
-            if (!prev || !prev.room || prev.room.id !== roomId) return prev
+            if (!prev || !prev.room || prev.room.id !== targetRoomId) return prev
             const byId = new Map()
             for (const item of prev.messages) byId.set(item.id, item)
             for (const item of collected) byId.set(item.id, item)
             const merged = Array.from(byId.values()).sort(function (a, b) { return a.seq - b.seq })
             return Object.assign({}, prev, { messages: merged, hasMore: reached ? false : prev.hasMore })
           })
-        } catch (err) { notifyError(err) } finally { setLoadMoreBusy(false) }
+        } catch (err) { if (roomIdRef.current === targetRoomId) notifyError(err) } finally { if (roomIdRef.current === targetRoomId) setLoadMoreBusy(false) }
       }
 
       function onComposerChange(value) {
