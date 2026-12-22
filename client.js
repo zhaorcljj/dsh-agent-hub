@@ -150,9 +150,11 @@ window.__ModuleLoader__.load({
         defaultModel: '默认（继承设置）',
         dshDefaultModel: '使用 DSH 默认模型',
         permissionTier: '权限档',
+        appliedPreset: '实际 preset',
         tier_follow: '跟随',
         tier_ask: '询问',
         tier_full: '完全',
+        noApprovalNotice: '无审批：需要审批的操作会自动拒绝，不会自动放行。',
         personaOverride: '人格覆盖',
         personaPlaceholder: '留空则不覆盖（无法通过此表单清空已有覆盖）',
         homeDir: '家目录',
@@ -376,9 +378,11 @@ window.__ModuleLoader__.load({
         defaultModel: 'Default (inherit setting)',
         dshDefaultModel: 'Use DSH default model',
         permissionTier: 'Permission tier',
+        appliedPreset: 'Applied preset',
         tier_follow: 'Follow',
         tier_ask: 'Ask',
         tier_full: 'Full',
+        noApprovalNotice: 'No approvals: operations that require approval are automatically rejected and never auto-approved.',
         personaOverride: 'Persona override',
         personaPlaceholder: 'Leave blank to keep unchanged (cannot clear existing override here)',
         homeDir: 'Home directory',
@@ -860,7 +864,9 @@ window.__ModuleLoader__.load({
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('permissionTier')),
         h('select', { value: tier, style: STYLES.input, onChange: function (event) { setTier(event.target.value) } },
-          tiers.map(function (item) { return h('option', { key: item, value: item }, tierLabel(t, item)) }))),
+          tiers.map(function (item) { return h('option', { key: item, value: item }, tierLabel(t, item)) })),
+        (tier === 'full' || (isEdit && tier === dialog.member.permissionTier && dialog.member.appliedApproval === 'never'))
+          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'dialog-no-approval' }, t('noApprovalNotice')) : null),
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('model')),
         h('select', { value: modelId, style: STYLES.input, onChange: function (event) { setModelId(event.target.value) } },
@@ -956,7 +962,10 @@ window.__ModuleLoader__.load({
                 : ('preset: ' + (def && def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member')))),
             h('div', { style: { fontSize: 11, color: COLORS.secondary } },
               t('permissionTier') + ': ' + tierLabel(t, member.permissionTier) +
+              (member.appliedPreset ? ' · ' + t('appliedPreset') + ': ' + member.appliedPreset : '') +
               (member.model ? ' · ' + t('model') + ': ' + (member.model.id + (member.model.effort ? ' (' + member.model.effort + ')' : '')) : '')),
+            (member.permissionTier === 'full' || member.appliedApproval === 'never')
+              ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'member-no-approval-' + member.id }, t('noApprovalNotice')) : null,
             member.homeDir ? h('div', { style: { fontSize: 11, color: COLORS.secondary, wordBreak: 'break-all' } },
               t('homeDir') + ': ' + member.homeDir + ' ',
               h('button', {

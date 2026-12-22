@@ -12,6 +12,7 @@ import { HandoffService } from './lib/handoff.js'
 import { HubHttp, unsupportedPlatformHandler } from './lib/hub.js'
 import { isSupportedPlatform, unsupportedPlatformMessage } from './lib/platform.js'
 import { ProbeManager } from './lib/probe.js'
+import { HubRuntime } from './lib/runtime.js'
 import { HubStore } from './lib/store.js'
 
 export const name = 'dsh-plugin-agent-hub'
@@ -85,6 +86,11 @@ export async function apply(ctx, rawConfig) {
     const probe = new ProbeManager({ log: serviceLog })
     const handoff = new HandoffService({ store, getService, config, log: serviceLog })
     const http = new HubHttp({ store, definitions, probe, handoff, config, log: serviceLog })
+    let runtime = null
+    if (!store.locked) {
+      runtime = new HubRuntime({ ctx, store, config, log: serviceLog })
+      store.runtime = runtime
+    }
 
     ctx.effect(() => ctx.get('webServer').register({
       kind: 'prefix',
@@ -92,7 +98,20 @@ export async function apply(ctx, rawConfig) {
       auth: 'required',
       handler: http.handler(),
     }), 'agent-hub: http routes')
-    ctx.effect(() => () => store.close(), 'agent-hub: store')
+    if (runtime) {
+      try {
+        await runtime.init()
+      } catch (error) {
+        store.runtime = null
+        await runtime.close().catch(() => {})
+        throw error
+      }
+    }
+    ctx.effect(() => async () => {
+      if (runtime) await runtime.close().catch(() => {})
+      store.runtime = null
+      await store.close().catch(() => {})
+    }, 'agent-hub: store')
   } catch (error) {
     await store.close().catch(() => {})
     throw error

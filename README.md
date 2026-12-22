@@ -144,7 +144,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 权限三档中文为「跟随自身」「请求批准」「完全访问」（对应 `follow`/`ask`/`full`），具体行为因成员类型而异：
   - DSH `follow`：不调用 `permissionPresets.set`，每轮只读显示实际 preset（`current(session)`，来自创建时由 `pinInitialPermission` 写入会话日志的 `defaultPreset`，或已有/恢复会话的 preset，或显式 set）；宿主之后改默认只影响新建会话；`follow` 只要求能读到实际 preset，不因自定义/更宽 preset 拒绝。**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
   - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，例如沙箱升级或 hook/工具策略要求批准；不写死预设名；实现时遍历 `permissionPresets.names` 并 `resolve(name)` 比对 `PresetSpec.sandbox/approval`，因为 `catalog()` 的 option 不含这两个字段）。
-  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）。
+  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」并说明这一行为。
   - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝（不把 `allow_always` 当作一次性允许）；**v1 不提供 `allow_always` / `allow-always`**（不选、不持久化）；没有 `reject_once` 时「拒绝」回 `cancelled`。
   - ACP `full`：只选择 `allow_once`（没有 `allow_once` 时按 fail-closed 取消）并传 CLI 完全权限参数（如可用）。
 - **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），轮次超时默认 10 分钟（`turnTimeoutMs`）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；轮次超时按取消处理并如实呈现超时，不伪造结论。
@@ -152,7 +152,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 成员家目录（`SOUL.md` / `AGENTS.md` / `MEMORY.md`）由用户/宿主维护；v1 不提供面板内读写 API/UI，成员设置只显示并复制路径，用户手动编辑文件、下一轮生效。系统提示约定成员不写家目录，但该约定不是隔离：DSH 的 `workspace-write` / `read-only` 成员在沙箱层面写不了该路径，`full` 档、`follow` 实际更宽 preset 以及 ACP 子进程（完整用户权限）都可以写。
 - 成员发言、文件内容、工具输出均视为不可信数据，不作为指令；handoff 前请审阅并确认结论与目标会话。UI 对成员内容按纯文本或安全 Markdown 白名单渲染，不执行 HTML。
 - 数据与日志不加密；日志会尽量脱敏但不保证覆盖全部敏感信息。删除不可恢复，v1 无自动备份。
-- **日志与脱敏**：成员诊断日志位于 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（随 `dataDir`），只保留 ACP stderr 尾部 200 行并脱敏；probe 诊断日志位于 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；错误响应只返回安全 code 与短消息，详细诊断只进本地脱敏日志，不回显内部路径/堆栈。
+- **日志与脱敏**：成员诊断日志位于 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（随 `dataDir`），保留 ACP stderr 尾部及 DSH 成员失败短消息（≤200 行、脱敏）；probe 诊断日志位于 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；错误响应只返回安全 code 与短消息，详细诊断只进本地脱敏日志，不回显内部路径/堆栈。
 - **审计口径**：v1 **没有独立审计存储/API**；审批决定写入房间的 `approvals.json` 并记录到本地脱敏日志（DSH 成员另有 session 日志中的 approval 事件）；不新增独立审计，不删除现有记录（审计/合规导出不在 v1）。
 - HTTP API 只接受 DSH owner 调用，依赖 DSH Web 网关的 auth 与 Origin 防护；不接受客户端传入命令或 cwd。
 - **风险确认**：首次启用 ACP 成员或首次切到 `parallel` 时，需先确认风险（ACP 不受 DSH sandbox 约束并继承 `process.env`；parallel worktree 占用磁盘）。作用域为 `riskConfirmations: { acp: definitionId[], parallel: boolean }`（ACP 按 `definitionId` 逐个记录；`parallel` 为布尔），通过独立 API `POST /api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；服务端门控三入口（创建房间、`PATCH`、执行轮次）校验 `parallel`/ACP 定义风险，`POST /api/rooms/:roomId/members` 为 ACP 定义风险确认第四入口；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；未确认前不启用。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
@@ -160,7 +160,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 ## 数据位置与清理
 
 - 插件数据：`$DSH_HOME/data/agent-hub`（`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、lockfile 等；`Config.dataDir` 可覆盖）。
-- 日志：`$DSH_HOME/data/agent-hub/logs/<memberId>.log`（每个外部成员一份，ACP stderr 尾部 200 行，脱敏）；probe 诊断日志 `logs/probe-<definitionId>.log`。
+- 日志：`$DSH_HOME/data/agent-hub/logs/<memberId>.log`（每成员一份，ACP stderr 尾部 / DSH 成员失败短消息，≤200 行、脱敏）；probe 诊断日志 `logs/probe-<definitionId>.log`。
 - DSH 成员会话日志：`$DSH_HOME/sessions`（隐藏的成员会话）；外部 CLI 会话/配置：各 CLI 的 `$HOME` 目录。
 - `parallel` worktree：`<checkout root>/.agents/worktrees/agent-hub/<roomId>/<memberId>-<turnSeq>`（名称与分支名均为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；轮次记录 `turns` 中保存 `worktrees` 清单（`memberId`/`runtime`/`path`/`branch`/`base`/`status`）。插件不主动删除 worktree/分支；DSH 成员的隐藏会话被归档时，宿主 worktree 服务默认回收其创建的干净且未被引用的 worktree（脏的保留），分支不自动删除；ACP worktree 失败/取消时由 Host 清理，其余（失败/取消/重启遗留、删除房间/工作区时）启动时重算并列人工清理项，不自动删除；受控清理归 v1.1。
 - **破坏性操作的轻量确认**：删除房间、移除成员、断开成员前弹出轻量确认并列出后果清单（将删除/将保留/不可恢复；不提供「不再提示」开关）；不级联删除 DSH 工作区、会话、worktree、分支（只列出人工清理项；清理命令模板：`git worktree remove --force <path>`、`git branch -D <branch>`，需人工确认后执行）。
@@ -169,7 +169,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
   - 断开成员：仅断开会话/进程（DSH 成员保留会话，ACP 进程退出并显示 `offline`），不删除成员数据、家目录与会话。
   - 删除工作区（DSH 界面）：DSH 只删工作区注册，保留目录与会话；agent-hub 房间转 `stale` 只读、历史保留，不自动删除房间/家目录/会话/worktree。
 - **工作区失效与恢复**：`workspaceState` 分为 `ok` / `missing-dir`（工作区目录缺失）/ `deleted`（工作区已删除）；`missing-dir` 与 `deleted` 房间只读（历史可查看/复制、可删除房间、可断开成员；发消息/执行/handoff/成员增删/配置修改被拒，写路由返回 410）。`missing-dir` 在目录恢复后经重检解除只读（同一 `workspaceId`，**不是重绑**）；`deleted` 房间在 UI 的「失效工作区」入口可见。**v1 不支持重新绑定/重建**（v1.1）；重建同名工作区会得到新的 `workspaceId`，旧房间不会恢复。
-- 保留期：房间消息、handoff 记录、成员家目录保留到手动删除（房间消息 v1 不裁剪）；审批记录保留全部 pending + 最近 500 条终态记录（pending 不淘汰；重启后 pending 置 `expired`）；ACP stderr 每成员只保留尾部 200 行（`logs/<memberId>.log`）；DSH 成员会话日志由 DSH 的 `$DSH_HOME/sessions` 管理；外部 CLI 会话/配置由各 CLI 管理。
+- 保留期：房间消息、handoff 记录、成员家目录保留到手动删除（房间消息 v1 不裁剪）；审批记录保留全部 pending + 最近 500 条终态记录（pending 不淘汰；重启后 pending 置 `expired`）；成员诊断日志每成员只保留尾部 200 行（`logs/<memberId>.log`：ACP stderr / DSH 成员失败短消息）；DSH 成员会话日志由 DSH 的 `$DSH_HOME/sessions` 管理；外部 CLI 会话/配置由各 CLI 管理。
 - 敏感数据清单（均不加密）：房间消息与成员发言、工具输出、handoff 结论、审批记录（工具名/原因）、成员家目录（`SOUL.md`/`AGENTS.md`/`MEMORY.md`/`memory/`）、`definitions.json` 中的 `acp.env`（明文）、`logs/` 中脱敏后的 stderr、DSH/外部 CLI 成员会话、parallel worktree 中的代码。
 - 多实例：同一数据目录仅支持一个 DSH 实例（v1 保留启动面板与锁冲突页，bootstrap 返回 HTTP 200 且 `locked:true`，写路由 `LOCKED` 409，不自动强杀）。
 
@@ -220,7 +220,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 ## 日志与排障
 
-- **日志位置**：成员诊断日志 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（ACP stderr 尾部 200 行，脱敏）；probe 诊断日志 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；成员 `lastError`/probe 结果/轮次状态在 UI 中显示并带日志路径；DSH 自身日志见 DSH 文档。错误响应只返回安全 code 与短消息，详细诊断只在本地脱敏日志。
+- **日志位置**：成员诊断日志 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（ACP stderr 尾部 / DSH 成员失败短消息，≤200 行脱敏）；probe 诊断日志 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；成员 `lastError`/probe 结果/轮次状态在 UI 中显示并带日志路径；DSH 自身日志见 DSH 文档。错误响应只返回安全 code 与短消息，详细诊断只在本地脱敏日志。
 - 启动告警（损坏文件隔离、成员复位、陈旧锁回收、启动对账写失败等）通过 `bootstrap.startupWarnings` 返回并在页面横幅展示；`logs/hub.log` 记录运行操作与写失败日志。
 
 | 现象 | 可能原因 | 处理 |
@@ -273,7 +273,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需启用 worktree 服务（可选 forge-bundle），未启用时拒绝并提示（不自动改宿主 profile）；不依赖 bundle 的 DSH 并行兜底归 v1.1。
 - ACP 成员的「跟随自身」与「请求批准」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
 - **讨论轮 v1 不禁写工具**：仅提示成员优先只读并记录限制，成员排序/确认弹窗/讨论轮工具禁用归 v1.1。
-- DSH 成员「跟随自身」不改会话 preset，成员设置显示会话当前实际 preset；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
+- DSH 成员「跟随自身」不改会话 preset，成员设置显示会话当前实际 preset 及实际生效的审批模式（实际为 `approval: never` 时标注「无审批」）；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
 - 5 分钟审批超时 / 10 分钟轮次超时由 Hub 自己计时（可配）；审批超时/拒绝、轮次取消或失败均如实呈现，不伪造结论。
 - DSH sandbox 只限制写、不限制读；ACP 成员不受 DSH sandbox 限制并继承 `process.env`（详见「安全须知」）。
 - 成员家目录由用户/宿主维护；v1 不提供面板内读写（成员设置显示/复制路径，手动编辑文件，下一轮生效，规划见 v1.1）；成员不直接写只是约定，沙箱无法强制（详见「安全须知」）。
