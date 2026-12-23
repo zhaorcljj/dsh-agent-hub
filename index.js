@@ -88,7 +88,7 @@ export async function apply(ctx, rawConfig) {
     const http = new HubHttp({ store, definitions, probe, handoff, config, log: serviceLog })
     let runtime = null
     if (!store.locked) {
-      runtime = new HubRuntime({ ctx, store, config, log: serviceLog })
+      runtime = new HubRuntime({ ctx, store, config, log: serviceLog, definitions })
       store.runtime = runtime
     }
 
