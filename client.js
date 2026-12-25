@@ -167,11 +167,11 @@ window.__ModuleLoader__.load({
         memberRemoved: '已移除成员',
         memberDisconnected: '已断开成员',
         confirmRemoveMember: '确认移除成员「{name}」？',
-        confirmRemoveMemberBody: '移除会从群聊移除该成员并删除其成员配置；该成员的 DSH 隐藏会话按原规则归档，不删除 DSH 工作区/普通会话/worktree/分支；ACP 无会话归档；历史消息保留。此操作不可恢复。',
+        confirmRemoveMemberBody: '移除会从群聊移除该成员并删除其成员配置；取消该成员正在执行和排队的轮次，并等待本轮 runTurn/worktree exit 后释放；该成员的 DSH 隐藏会话按原规则归档，不删除 DSH 工作区/普通会话/worktree/分支；ACP 无会话归档；历史消息保留。此操作不可恢复。',
         confirmDisconnectMember: '确认断开成员「{name}」？',
-        confirmDisconnectMemberBody: '断开后该成员将被标记为不可用，并取消其正在进行的任务、关闭其会话；不删除 DSH 工作区/普通会话/worktree/分支；DSH 隐藏会话保留并在下次 resume 显示 idle，ACP 下次重建显示 offline。',
+        confirmDisconnectMemberBody: '断开后会取消该成员正在执行和排队的轮次，并等待 runTurn/worktree exit 后释放句柄/进程：DSH 成员置为空闲（idle，保留隐藏会话，下次 resume 继续）；ACP 成员置为 offline（下次重建）。不删除 DSH 工作区/普通会话/worktree/分支，也不删除历史会话记录。',
         confirmDeleteRoom: '确认删除群聊「{title}」？',
-        confirmDeleteRoomBody: '删除会移除该群聊及其消息、成员、轮次、审批与交接历史；不删除 DSH 工作区/普通会话/worktree/分支；DSH 成员隐藏会话按原规则归档；ACP 无会话归档。此操作不可恢复。',
+        confirmDeleteRoomBody: '删除会先取消该群聊未完成和排队的轮次并等待 runTurn/worktree exit，再终止 ACP 进程、归档 DSH 成员隐藏会话，并移除该群聊及其消息、成员、轮次、审批、交接历史与房间级家目录（homeScope=room）；工作区级家目录、DSH 工作区/普通会话/worktree/分支保留，不级联删除。此操作不可恢复。',
         confirmCleanupHeader: '人工清理项（插件不主动删除 worktree/分支）：',
         renameRoom: '重命名群聊',
         deleteRoom: '删除群聊',
@@ -400,11 +400,11 @@ window.__ModuleLoader__.load({
         memberRemoved: 'Member removed',
         memberDisconnected: 'Member disconnected',
         confirmRemoveMember: 'Remove member "{name}"?',
-        confirmRemoveMemberBody: 'Removing takes the member out of the room and deletes its member settings; the member DSH hidden session is archived under the existing rule. DSH workspaces, normal sessions, worktrees and branches are not deleted; ACP has no session archive; message history is kept. This cannot be undone.',
+        confirmRemoveMemberBody: 'Removing takes the member out of the room and deletes its member settings; running and queued turns for the member are cancelled and the host waits for runTurn/worktree exit before releasing them. The member DSH hidden session is archived under the existing rule. DSH workspaces, normal sessions, worktrees and branches are not deleted; ACP has no session archive; message history is kept. This cannot be undone.',
         confirmDisconnectMember: 'Disconnect member "{name}"?',
-        confirmDisconnectMemberBody: 'The member will be marked unavailable, running turns cancelled and its session closed. DSH workspaces, normal sessions, worktrees and branches are not deleted; the DSH hidden session is kept and shows idle on the next resume; ACP is recreated offline next time.',
+        confirmDisconnectMemberBody: 'Disconnecting cancels the member running and queued turns and waits for runTurn/worktree exit before releasing its handle/process: a DSH member becomes idle (the hidden session is kept and resumes next time); an ACP member becomes offline and is recreated next time. DSH workspaces, normal sessions, worktrees and branches are not deleted, nor are historical sessions removed.',
         confirmDeleteRoom: 'Delete room "{title}"?',
-        confirmDeleteRoomBody: 'This removes the room and its messages, members, turns, approvals and handoff history. DSH workspaces, normal sessions, worktrees and branches are not deleted; DSH member hidden sessions are archived under the existing rule; ACP has no session archive. This cannot be undone.',
+        confirmDeleteRoomBody: 'Deleting cancels unfinished and queued turns and waits for runTurn/worktree exit, stops ACP processes, archives DSH member hidden sessions, and removes the room with its messages, members, turns, approvals, handoff history and room-scoped home (homeScope=room). Workspace-scoped homes, DSH workspaces, normal sessions, worktrees and branches are kept and not cascade-deleted. This cannot be undone.',
         confirmCleanupHeader: 'Manual cleanup (the plugin does not delete worktrees/branches):',
         renameRoom: 'Rename room',
         deleteRoom: 'Delete room',
@@ -1521,6 +1521,14 @@ window.__ModuleLoader__.load({
       }
       function cleanupEntriesForWorktrees(memberId) {
         const out = []
+        const source = view && Array.isArray(view.cleanupEntries) ? view.cleanupEntries : null
+        if (source) {
+          source.forEach(function (wt) {
+            if (!wt || (memberId && wt.memberId !== memberId)) return
+            if (wt.path || wt.branch) out.push(wt)
+          })
+          return out
+        }
         const allTurns = view && Array.isArray(view.turns) ? view.turns : []
         allTurns.forEach(function (turn) {
           const list = Array.isArray(turn.worktrees) ? turn.worktrees : []
