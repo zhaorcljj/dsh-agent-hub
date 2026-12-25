@@ -167,11 +167,12 @@ window.__ModuleLoader__.load({
         memberRemoved: '已移除成员',
         memberDisconnected: '已断开成员',
         confirmRemoveMember: '确认移除成员「{name}」？',
-        confirmRemoveMemberBody: '移除会删除该成员的会话与配置，并从群聊中移除；历史消息保留。此操作不可恢复。',
+        confirmRemoveMemberBody: '移除会从群聊移除该成员并删除其成员配置；该成员的 DSH 隐藏会话按原规则归档，不删除 DSH 工作区/普通会话/worktree/分支；ACP 无会话归档；历史消息保留。此操作不可恢复。',
         confirmDisconnectMember: '确认断开成员「{name}」？',
-        confirmDisconnectMemberBody: '断开后该成员将被标记为不可用，并取消其正在进行的任务、关闭其会话。',
+        confirmDisconnectMemberBody: '断开后该成员将被标记为不可用，并取消其正在进行的任务、关闭其会话；不删除 DSH 工作区/普通会话/worktree/分支；DSH 隐藏会话保留并在下次 resume 显示 idle，ACP 下次重建显示 offline。',
         confirmDeleteRoom: '确认删除群聊「{title}」？',
-        confirmDeleteRoomBody: '删除会移除该群聊及其消息、成员、轮次、审批与交接历史。此操作不可恢复。',
+        confirmDeleteRoomBody: '删除会移除该群聊及其消息、成员、轮次、审批与交接历史；不删除 DSH 工作区/普通会话/worktree/分支；DSH 成员隐藏会话按原规则归档；ACP 无会话归档。此操作不可恢复。',
+        confirmCleanupHeader: '人工清理项（插件不主动删除 worktree/分支）：',
         renameRoom: '重命名群聊',
         deleteRoom: '删除群聊',
         executionMode: '执行模式',
@@ -221,7 +222,11 @@ window.__ModuleLoader__.load({
         handoffStatus_injected: '已注入',
         handoffStatus_failed: '失败',
         handoffFailed: '移交失败，请查看移交记录',
-        handoffsRecent: '最近移交',
+        handoffRetry: '重试',
+        handoffChangeTarget: '更换目标',
+        handoffsRecent: '交接记录',
+        cleanupTitle: '人工清理项（插件不主动删除 worktree/分支）',
+        cleanupHint: '请在对应仓库执行：',
         presetRiskTitle: '确认 agent preset',
         presetRiskMessage: '目标会话将使用 agent preset：{preset}。确认继续？',
         presetUnknown: '无法确定目标会话的 agent preset，移交已中止',
@@ -395,11 +400,12 @@ window.__ModuleLoader__.load({
         memberRemoved: 'Member removed',
         memberDisconnected: 'Member disconnected',
         confirmRemoveMember: 'Remove member "{name}"?',
-        confirmRemoveMemberBody: 'This deletes the member session and settings and removes the member from the room; message history is kept. This cannot be undone.',
+        confirmRemoveMemberBody: 'Removing takes the member out of the room and deletes its member settings; the member DSH hidden session is archived under the existing rule. DSH workspaces, normal sessions, worktrees and branches are not deleted; ACP has no session archive; message history is kept. This cannot be undone.',
         confirmDisconnectMember: 'Disconnect member "{name}"?',
-        confirmDisconnectMemberBody: 'The member will be marked unavailable, running turns cancelled and its session closed.',
+        confirmDisconnectMemberBody: 'The member will be marked unavailable, running turns cancelled and its session closed. DSH workspaces, normal sessions, worktrees and branches are not deleted; the DSH hidden session is kept and shows idle on the next resume; ACP is recreated offline next time.',
         confirmDeleteRoom: 'Delete room "{title}"?',
-        confirmDeleteRoomBody: 'This removes the room and its messages, members, turns, approvals and handoff history. This cannot be undone.',
+        confirmDeleteRoomBody: 'This removes the room and its messages, members, turns, approvals and handoff history. DSH workspaces, normal sessions, worktrees and branches are not deleted; DSH member hidden sessions are archived under the existing rule; ACP has no session archive. This cannot be undone.',
+        confirmCleanupHeader: 'Manual cleanup (the plugin does not delete worktrees/branches):',
         renameRoom: 'Rename room',
         deleteRoom: 'Delete room',
         executionMode: 'Execution mode',
@@ -449,7 +455,11 @@ window.__ModuleLoader__.load({
         handoffStatus_injected: 'Injected',
         handoffStatus_failed: 'Failed',
         handoffFailed: 'Handoff failed; see the handoff record',
-        handoffsRecent: 'Recent handoffs',
+        handoffRetry: 'Retry',
+        handoffChangeTarget: 'Change target',
+        handoffsRecent: 'Handoffs',
+        cleanupTitle: 'Manual cleanup (the plugin does not delete worktrees/branches)',
+        cleanupHint: 'Run in the corresponding repository:',
         presetRiskTitle: 'Confirm agent preset',
         presetRiskMessage: 'The target session will use agent preset: {preset}. Continue?',
         presetUnknown: 'Could not determine the target session agent preset; handoff aborted',
@@ -1033,7 +1043,7 @@ window.__ModuleLoader__.load({
     }
 
     function HandoffPanel(props) {
-      const { t, T, roomId, targetsData, canWrite, busy, onSend } = props
+      const { t, T, roomId, targetsData, canWrite, busy, onSend, draft } = props
       const [title, setTitle] = useState('')
       const [body, setBody] = useState('')
       const [mode, setMode] = useState('new')
@@ -1054,6 +1064,16 @@ window.__ModuleLoader__.load({
         setTitle(''); setBody(''); setConfirmedPreset(undefined); setMode('new')
         setPreset(''); setSessionId('')
       }, [roomId])
+
+      useEffect(function () {
+        if (!draft) return
+        setTitle(draft.title || '')
+        setBody(draft.body || '')
+        setMode(draft.mode === 'existing' ? 'existing' : 'new')
+        setSessionId(draft.sessionId || '')
+        setPreset(draft.preset || '')
+        setConfirmedPreset(undefined)
+      }, [draft && draft.key])
 
       const targets = targetsData && Array.isArray(targetsData.targets) ? targetsData.targets : []
       const presets = targetsData && Array.isArray(targetsData.availablePresets) ? targetsData.availablePresets : []
@@ -1202,6 +1222,7 @@ window.__ModuleLoader__.load({
       const [pollEpoch, setPollEpoch] = useState(0)
       const [bootEpoch, setBootEpoch] = useState(0)
       const [handoffTargets, setHandoffTargets] = useState(null)
+      const [handoffDraft, setHandoffDraft] = useState(null)
       const [loadMoreBusy, setLoadMoreBusy] = useState(false)
       const [loadMorePartial, setLoadMorePartial] = useState(null)
       const [probeResults, setProbeResults] = useState({})
@@ -1239,7 +1260,19 @@ window.__ModuleLoader__.load({
       function waitingOnText(waitingOn) {
         if (!waitingOn) return '-'
         if (typeof waitingOn === 'string') return waitingOn
-        if (typeof waitingOn === 'object') return waitingOn.lockKey || waitingOn.roomId || waitingOn.turnId || waitingOn.memberId || '-'
+        if (typeof waitingOn === 'object') {
+          const rooms = boot && Array.isArray(boot.rooms) ? boot.rooms : []
+          const workspaces = boot && Array.isArray(boot.workspaces) ? boot.workspaces : []
+          if (waitingOn.roomId) {
+            const owner = rooms.find(function (item) { return item.id === waitingOn.roomId })
+            return (owner && owner.title) || waitingOn.roomId
+          }
+          if (waitingOn.lockKey) {
+            const workspace = workspaces.find(function (item) { return item.id === waitingOn.lockKey })
+            return (workspace && (workspace.title || workspace.name)) || waitingOn.lockKey
+          }
+          return waitingOn.turnId || waitingOn.memberId || '-'
+        }
         return String(waitingOn)
       }
       function ask(spec) {
@@ -1486,9 +1519,34 @@ window.__ModuleLoader__.load({
         if (!title) return
         try { await apiCall('PATCH', '/rooms/' + pathId(roomId), { title: title }); kick(); refreshBoot() } catch (err) { notifyError(err) }
       }
+      function cleanupEntriesForWorktrees(memberId) {
+        const out = []
+        const allTurns = view && Array.isArray(view.turns) ? view.turns : []
+        allTurns.forEach(function (turn) {
+          const list = Array.isArray(turn.worktrees) ? turn.worktrees : []
+          list.forEach(function (wt) {
+            if (!wt || (memberId && wt.memberId !== memberId)) return
+            if (wt.path || wt.branch) out.push(wt)
+          })
+        })
+        return out
+      }
+      function cleanupCommandLines(entries) {
+        const lines = []
+        ;(entries || []).forEach(function (wt) {
+          if (wt && wt.path && wt.status !== 'cleaned') lines.push('git worktree remove --force ' + wt.path)
+          if (wt && wt.branch) lines.push('git branch -D ' + wt.branch)
+        })
+        return Array.from(new Set(lines))
+      }
+      function withCleanupCommands(message, entries) {
+        const lines = cleanupCommandLines(entries)
+        if (lines.length === 0) return message
+        return message + '\n\n' + t('confirmCleanupHeader') + '\n' + lines.join('\n')
+      }
       async function deleteRoomAction() {
         if (!room) return
-        const ok = await ask({ type: 'confirm', title: t('deleteRoom'), message: T('confirmDeleteRoom', { title: room.title }) + '\n' + t('confirmDeleteRoomBody'), confirmLabel: t('delete'), danger: true })
+        const ok = await ask({ type: 'confirm', title: t('deleteRoom'), message: withCleanupCommands(T('confirmDeleteRoom', { title: room.title }) + '\n' + t('confirmDeleteRoomBody'), cleanupEntriesForWorktrees()), confirmLabel: t('delete'), danger: true })
         if (!ok) return
         try {
           await apiCall('DELETE', '/rooms/' + pathId(roomId), { requestId: newId() })
@@ -1672,7 +1730,7 @@ window.__ModuleLoader__.load({
       }
       async function removeMemberAction(member) {
         if (!roomId || !canWrite) return
-        const ok = await ask({ type: 'confirm', title: t('remove'), message: T('confirmRemoveMember', { name: member.name }) + '\n' + t('confirmRemoveMemberBody'), confirmLabel: t('remove'), danger: true })
+        const ok = await ask({ type: 'confirm', title: t('remove'), message: withCleanupCommands(T('confirmRemoveMember', { name: member.name }) + '\n' + t('confirmRemoveMemberBody'), cleanupEntriesForWorktrees(member.id)), confirmLabel: t('remove'), danger: true })
         if (!ok) return
         setBusy(true)
         try {
@@ -1684,7 +1742,7 @@ window.__ModuleLoader__.load({
         // Design §10: stale/missing-dir/deleted rooms are read-only for writes
         // but still allow disconnecting members (the server allows it).
         if (!roomId || !canManageRoom) return
-        const ok = await ask({ type: 'confirm', title: t('disconnect'), message: T('confirmDisconnectMember', { name: member.name }) + '\n' + t('confirmDisconnectMemberBody'), confirmLabel: t('disconnect'), danger: true })
+        const ok = await ask({ type: 'confirm', title: t('disconnect'), message: withCleanupCommands(T('confirmDisconnectMember', { name: member.name }) + '\n' + t('confirmDisconnectMemberBody'), cleanupEntriesForWorktrees(member.id)), confirmLabel: t('disconnect'), danger: true })
         if (!ok) return
         setBusy(true)
         try {
@@ -1757,6 +1815,30 @@ window.__ModuleLoader__.load({
           } else notifyError(err)
         } finally { setBusy(false) }
       }
+      function handoffRetryValues(item) {
+        const target = Object.assign({ mode: item && item.targetSessionId ? 'existing' : 'new' }, (item && item.target) || {})
+        if (item && item.targetSessionId && target.mode === 'existing' && !target.sessionId) target.sessionId = item.targetSessionId
+        if (item && item.acknowledgedAgentPreset) target.acknowledgedAgentPreset = item.acknowledgedAgentPreset
+        return { title: (item && item.title) || '', body: (item && item.body) || '', target: target }
+      }
+      async function retryHandoff(item) {
+        if (!item || item.status !== 'failed' || busy) return
+        await sendHandoff(handoffRetryValues(item))
+      }
+      function changeHandoffTarget(item) {
+        if (!item) return
+        const target = item.target || {}
+        setHandoffDraft({
+          key: item.id + ':' + Date.now(),
+          title: item.title || '',
+          body: item.body || '',
+          mode: target.mode === 'existing' || item.targetSessionId ? 'existing' : 'new',
+          sessionId: target.sessionId || item.targetSessionId || '',
+          preset: target.agentPreset || '',
+        })
+        setRightTab('handoff')
+        setRightOpen(true)
+      }
       async function loadEarlier() {
         if (!roomId || loadMoreBusy) return
         const targetRoomId = roomId
@@ -1822,11 +1904,28 @@ window.__ModuleLoader__.load({
       })()
       const queued = view && Array.isArray(view.queue) ? view.queue : []
       const turns = view && Array.isArray(view.turns) ? view.turns : []
+      const cleanupEntries = cleanupEntriesForWorktrees()
       const approvals = view && Array.isArray(view.approvals) ? view.approvals : []
       const handoffs = view && Array.isArray(view.handoffs) ? view.handoffs : []
       const pendingApprovals = approvals.filter(function (item) { return item.status === 'pending' })
       const recentApprovals = approvals.filter(function (item) { return item.status !== 'pending' }).slice(-3)
-      const recentHandoffs = handoffs.slice(-3).reverse()
+      // Show the latest three handoffs plus every failed handoff. A failed
+      // handoff older than the latest three must still offer retry / change
+      // target, otherwise the failure becomes unrecoverable from the UI.
+      const recentHandoffs = (function () {
+        const seen = new Set()
+        const items = []
+        for (let i = handoffs.length - 1; i >= 0; i--) {
+          const item = handoffs[i]
+          if (items.length < 3 || item.status === 'failed') {
+            if (!seen.has(item.id)) {
+              seen.add(item.id)
+              items.push(item)
+            }
+          }
+        }
+        return items
+      })()
       const failedTurns = turns.filter(function (item) { return item.state === 'failed' || item.state === 'cancelled' }).slice(-3).reverse()
       const runningTurns = turns.filter(function (item) { return item.state === 'running' || item.state === 'queued' })
       const activeMembers = members.filter(function (m) { return m.status === 'thinking' || m.status === 'running-tool' || m.status === 'waiting-approval' })
@@ -2025,6 +2124,17 @@ window.__ModuleLoader__.load({
               canWrite ? h(Btn, { kind: 'ghost', disabled: busy, onClick: function () { doStop(item.turnId) } }, t('cancelQueued')) : null)
           })))
       }
+      if (cleanupEntries.length > 0) {
+        messageNodes.push(h('div', { key: 'cleanup', style: STYLES.card },
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('cleanupTitle')),
+          h('div', { style: { fontSize: 11, color: COLORS.secondary, marginBottom: 4 } }, t('cleanupHint')),
+          cleanupEntries.map(function (wt, index) {
+            const member = members.find(function (m) { return m.id === wt.memberId })
+            const lines = cleanupCommandLines([wt])
+            return h('div', { key: (wt.path || wt.branch || 'wt') + ':' + index, style: { fontSize: 12, color: COLORS.secondary, whiteSpace: 'pre-wrap', marginTop: 2 } },
+              (member ? member.name : wt.memberId || '') + (wt.status ? ' · ' + wt.status : '') + (lines.length ? '\n' + lines.join('\n') : ''))
+          })))
+      }
       // approvals: pending + recent decided
       const approvalNodes = pendingApprovals.concat(recentApprovals)
       if (approvalNodes.length > 0 && room) {
@@ -2048,7 +2158,12 @@ window.__ModuleLoader__.load({
               h('div', { style: { fontSize: 11, color: COLORS.tertiary } },
                 (item.target && item.target.mode === 'existing' ? t('handoffTargetExisting') + ' · ' + (item.targetSessionId || item.target.sessionId || '') : t('handoffTargetNew') + (item.target && item.target.agentPreset ? ' · ' + item.target.agentPreset : '')) + ' · ' + fmtTime(item.createdAt)),
               item.error ? h('div', { style: { fontSize: 11, color: COLORS.error, whiteSpace: 'pre-wrap' } }, item.error) : null,
-              h('div', { style: { fontSize: 12, color: COLORS.secondary, whiteSpace: 'pre-wrap', maxHeight: 120, overflow: 'hidden' } }, item.body || ''))
+              h('div', { style: { fontSize: 12, color: COLORS.secondary, whiteSpace: 'pre-wrap', maxHeight: 120, overflow: 'hidden' } }, item.body || ''),
+              canWrite && item.status === 'failed'
+                ? h('div', { style: { ...STYLES.row, marginTop: 4 } },
+                  h(Btn, { kind: 'ghost', disabled: busy, onClick: function () { retryHandoff(item) }, 'data-testid': 'handoff-retry' }, t('handoffRetry')),
+                  h(Btn, { kind: 'ghost', disabled: busy, onClick: function () { changeHandoffTarget(item) }, 'data-testid': 'handoff-change-target' }, t('handoffChangeTarget')))
+                : null)
           })))
       }
       // failed/cancelled turns with retry
@@ -2175,7 +2290,7 @@ window.__ModuleLoader__.load({
       } else if (rightTab === 'handoff') {
         rightBody = room ? h(HandoffPanel, {
           t: t, T: T, roomId: roomId, targetsData: handoffTargets, canWrite: canWrite, busy: busy,
-          onSend: sendHandoff,
+          onSend: sendHandoff, draft: handoffDraft,
         }) : null
       }
       const rightPanel = rightOpen
