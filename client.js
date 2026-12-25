@@ -1824,10 +1824,22 @@ window.__ModuleLoader__.load({
         } finally { setBusy(false) }
       }
       function handoffRetryValues(item) {
-        const target = Object.assign({ mode: item && item.targetSessionId ? 'existing' : 'new' }, (item && item.target) || {})
-        if (item && item.targetSessionId && target.mode === 'existing' && !target.sessionId) target.sessionId = item.targetSessionId
+        const rawTarget = (item && item.target) || {}
+        const existingId = item && (item.targetSessionId || (rawTarget.mode === 'existing' ? rawTarget.sessionId : null))
+        let target
+        if (existingId) {
+          target = { mode: 'existing', sessionId: existingId }
+        } else {
+          target = { mode: 'new' }
+          if (rawTarget.agentPreset) target.agentPreset = rawTarget.agentPreset
+        }
         if (item && item.acknowledgedAgentPreset) target.acknowledgedAgentPreset = item.acknowledgedAgentPreset
-        return { title: (item && item.title) || '', body: (item && item.body) || '', target: target }
+        return {
+          title: (item && item.title) || '',
+          body: (item && item.body) || '',
+          target: target,
+          ...(item && item.id ? { retryOf: item.id } : {}),
+        }
       }
       async function retryHandoff(item) {
         if (!item || item.status !== 'failed' || busy) return
@@ -1925,6 +1937,7 @@ window.__ModuleLoader__.load({
         const items = []
         for (let i = handoffs.length - 1; i >= 0; i--) {
           const item = handoffs[i]
+          if (item.supersededBy) continue
           if (items.length < 3 || item.status === 'failed') {
             if (!seen.has(item.id)) {
               seen.add(item.id)
