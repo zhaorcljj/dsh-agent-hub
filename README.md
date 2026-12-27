@@ -1,8 +1,21 @@
 # DSH Agent Hub（工作区级多 Agent 协作插件）
 
-> 状态：**M1 Host 基座已实现**（持久化、HTTP 路由、Config、definitions 完整性、probe、幂等、权限与平台检查），已在独立 `DSH_HOME` 的隔离 profile 完成真实 DSH 安装、启动与重启验证（无 Web UI，M2+ 交付）；M0-1–14 主干项已在本机独立 `DSH_HOME` 的 spike profile（非 web profile）验证（含未验证子项，见「已知限制与未验证项」）；M0-15 Desktop 未验证（v1 发布门禁，验证通过前不宣称支持 Desktop）；M0-16 移除对照未做（按未验证处理）；Kimi 未登录、`kill -9` 对账为 M0 补测项；发布元数据与升级/迁移验证按 M7 完成。本文档中的安装/运行行为以实际版本为准。
+> 状态（2026-12-27）：**v1 实现阶段**。M0–M5 已完成并收口（M5 于 2026-12-27 收口）；M6 生命周期/备份/术语/安装文档与 README 重写收口中；M7 验收与发布准备待完成。本包 `version` 为 `0.0.1`，尚未发布到包 registry（未发布前请用 `file:<目录>` 安装）。
+>
+> 平台声明：v1 仅在 **Linux** 启用；Linux + DSH Web 为目标平台。Linux Desktop 使用独立的 `desktop` profile，**M0-15 Desktop 验证未完成（v1 发布门禁）**，验证通过前不宣称支持 Desktop。macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
 
 DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**群聊为入口的多 Agent 协作：同一工作区可以有多个群聊房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「群聊」+ 主区独立面板。
+
+## 文档索引
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/install.md](docs/install.md) | 安装与启用图文步骤（命令行 / 插件页 / Desktop 未验证步骤、验证点、首次使用流程、截图占位） |
+| [docs/lifecycle.md](docs/lifecycle.md) | 生命周期矩阵：创建/删除/禁用/卸载/宿主重启对 ACP（含临时会话 record）、DSH 成员、running 轮次、pending 队列/审批、worktree、事件监听的影响；停 ACP/exit worktree/清 pending 步骤 |
+| [docs/uninstall.md](docs/uninstall.md) | 卸载步骤：先停/清理再删数据；哪些会删、哪些保留 |
+| [docs/backup-restore.md](docs/backup-restore.md) | 备份与恢复：插件数据目录、`$DSH_HOME/storages/workspace.json`、workspace/homeScope 家目录、恢复顺序与一致性注意 |
+| [docs/glossary.md](docs/glossary.md) | 术语表（角色、房间、成员、定义、handoff、串行/并行、临时 ACP、pending 等） |
+| [docs/README.md](docs/README.md) | 专题文档索引与状态标注 |
 
 ## 功能概览（v1：群聊视图）
 
@@ -16,59 +29,70 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 - 人格与记忆：全局模板复用，记忆/家目录按工作区或房间保存
 - 成员级「断开」：手动释放外部 CLI 进程；DSH 成员保留会话，下次发言恢复；ACP 成员下次发言从房间历史重建上下文
 - 失败、断开、超时如实呈现，不伪造结论
+- v1 不做：定时触发、自动多轮、自动接力、DAG 编排、审批门（见「已知限制与设计接受」中的路线图说明）
 
-## 范围与路线图
+## 能力与限制（摘要）
 
-- **v1**：工作区级群聊（讨论、成员执行、手动 handoff）；平台仅声明 Linux（Desktop 验证通过前不宣称支持）
-- **v1.1**：线性任务链（成员之间自动接力）；成员家目录面板内编辑（受控 API/UI）；DSH 并行 worktree 不依赖可选 bundle 的兜底；完整重绑/重建工作区（v1 为只读 + 失效工作区入口）；`follow` 自动纠正实际 preset；自动删除 worktree/分支与 worktree 受控清理（自动/一键清理）；完整 Config UI/API/热更新；definitions 逐定义 hash 与显式确认 API；风险确认撤回/历史；备份脚本/自动备份；完整 handoff 选择器与已归档目标草稿；日志查看面板/重启向导；成员排序/确认弹窗/讨论轮工具禁用；Windows/macOS 支持（更远）
-- **v2**：DAG、审批门、定时/事件触发；独立审计存储/导出（v1 不新增）
+- **v1 是工作区级群聊**：一个工作区多个房间；讨论 + 成员执行 + 手动 handoff；不自动接力、不自动生成结论。
+- **外部 ACP 成员**：不受 DSH sandbox 约束、继承 `process.env`、以当前用户权限运行；凭据由各 CLI 自己管理，插件不保存也不做登录流程。
+- **parallel 需要 git 工作区**：DSH 成员的 parallel 依赖宿主 worktree 服务（可选 `@deepseek-ai/dsh-experimental-forge-bundle`）；服务不可用时 DSH 成员的 parallel 被禁用并提示（ACP 的 parallel 不受影响；serial 不需要）。
+- **串行锁默认工作区级**：一个工作区同一时刻只有一个成员在跑（`lockScope` 可改 `room`）。
+- **删/禁用/卸载不会自动清理 worktree/分支**（插件不主动删除，只列人工清理项）；删除房间/移除成员/断开成员的后果见 [docs/uninstall.md](docs/uninstall.md) 与 [docs/lifecycle.md](docs/lifecycle.md)。
+- **数据目录单实例**：同一 `dataDir` 只支持一个 DSH 实例（lockfile）；冲突时 `bootstrap` 200 且 `locked:true`、写路由 `LOCKED` 409，不自动强杀。
+- **无加密、无自动备份**：数据与日志不加密；删除不可恢复。
+- 完整限制见「已知限制与设计接受」。
 
-v1.1/v2 是路线图，不属于 v1，不承诺交付时间。
+## 术语表
 
-## 平台与版本矩阵
+角色、房间、成员、定义、handoff、串行/并行、临时 ACP、pending 等术语的完整定义见 [docs/glossary.md](docs/glossary.md)。常用速查：
 
-| 平台 / 前端 | v1 状态 | 说明 |
-| --- | --- | --- |
-| Linux + DSH Web | 支持目标平台 | M0-1–14 主干项已在本机独立 `DSH_HOME` 的 spike profile 验证（非 web profile，含未验证子项）；M0-15 Desktop 未验证（发布门禁）；M0-16 移除对照未做（按未验证处理） |
-| Linux + DSH Desktop | **未验证（v1 发布门禁）** | 与 Web 共用同一套 Web 客户端插件；Desktop 使用独立的 `desktop` profile，需单独安装（见「生命周期与清理」）；验证通过前不宣称支持 |
-| macOS | 理论可行，未验证 | 不宣称支持；v1 仅在 Linux 上启用 |
-| Windows | 不支持 | — |
+| 术语 | 一句话 |
+| --- | --- |
+| 工作区（Workspace） | DSH 的项目/目录；Agent Hub 按工作区挂房间与数据 |
+| 房间（room） | 工作区下的一个群聊；不隶属任何会话 |
+| 成员（member） | 房间里的一个 agent（DSH 内置或外部 ACP）；含权限档、模型、人格 |
+| 定义（definition） | `definitions.json` 中的成员模板（`dsh`/`acp` 类型）；房间添加成员后成为成员 |
+| 临时 ACP 会话（record） | 成员主 ACP 记录无法复用（如会话/模式不匹配）时启动的独立 ACP 会话记录，保存在房间数据（`room.temporaryAcpRecords`）中；随插件关闭、成员断开/移除、房间删除终止并从房间记录移除（详见生命周期矩阵） |
+| 串行（serial）/ 并行（parallel） | 执行模式；serial 用工作区级/房间级锁，parallel 每成员独立 worktree |
+| 轮次（turn） | 一次成员执行；状态含 `queued`/`running`/终态；队列显示 `waitingOn`/`position` |
+| 审批（pending approval） | `ask`/`follow` 档下 ACP 权限请求等待 owner 决定；默认 5 分钟超时 fail-closed |
+| handoff | 把讨论结论追加为一条 user 消息到同一工作区的目标会话；不自动分派/接力 |
+| 断开 / 移除 / 删除 | 释放进程/会话 vs 从房间移除成员 vs 删除整个房间及其数据（不可恢复） |
 
-- **非 Linux 宿主**：Host 启动检查只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`，不注册业务路由，并输出中文错误日志。
-- **版本矩阵**：
-  - DeepSeek Harness `>=0.3.0-rc.4 <0.4`（由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示，插件不重复实现版本检查）
-  - Node.js `^24.22.3 || >=26.13.1`（与 DSH 宿主 engines 一致）
-  - 外部成员：Kimi Code CLI >= 2.10.1（`kimi acp`）、Qoder CN CLI >= 1.2.0（`qodercn --acp`）；需在 `PATH` 中并已登录
-  - 前端：DSH Web 界面及其 Desktop 封装（同一套 Web 客户端插件）；TUI / headless 不在 v1 界面范围
-  - `parallel` 模式要求工作区本身是 git 仓库；DSH 成员的 `parallel` 依赖运行环境提供的 worktree 服务（可选 `@deepseek-ai/dsh-experimental-forge-bundle`），服务不可用时禁用 DSH 成员的 `parallel` 并提示启用（ACP 的 `parallel` 不受影响；`serial` 不需要它）
-  - ACP 子进程以当前用户权限运行，不受 DSH sandbox 约束（使用外部成员前请了解这一点）
+## 安装与启用（快速版）
 
-## 系统要求
+> 完整分步、验证点与截图占位见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
 
-平台与版本、外部成员、parallel/forge-bundle 与 sandbox 边界见上节「平台与版本矩阵」。
+**前置**：Linux；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <0.4`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
 
-### 资源与登录前置
+1. 在目标 profile 上安装（未发布前用本地路径）：
+   ```bash
+   # 把 <本仓库绝对路径> 换成你机器上仓库/解包目录的绝对路径
+   dsh plugin --profile web add "file:<本仓库绝对路径>"
+   # 发布到 registry 后：dsh plugin --profile web add dsh-plugin-agent-hub
+   ```
+   或在 DSH Web 插件页（Plugins → Add plugin）选择本地目录安装。
+2. 启动/重启 DSH Web；在插件页确认 `dsh-plugin-agent-hub` 已启用，侧栏出现「群聊」。
+3. （可选）在启动前编辑 `$DSH_HOME/profiles/web/cordis.patch.yml` 覆盖 Config（见「配置」）。
+4. 验证：已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200；未登录由网关返回 401 纯文本 `unauthorized`；非 Linux 返回 501 `UNSUPPORTED_PLATFORM`。
 
-- 登录：DSH 成员使用 DSH 现有模型配置；外部成员使用前需先在终端完成该 CLI 的登录（`kimi login` / `qoderclicn login`），且 `$HOME` 下配置目录可写。插件不保存凭据；登录失效时成员显示 `offline` 并给出登录提示（ACP 定义的 `authHint`）。
-- 资源：每个外部成员一个常驻 CLI 进程（实测下限约：Kimi 0.4 GB、Qoder 0.2 GB；进程数 = 外部成员数）。建议每房间共 2–5 个成员、外部成员不超过 3 个、默认 serial、parallel 目标 2–3 个；粗略内存建议：2 个 DSH 成员（无外部成员）约 4–8 GB，1 Kimi + 2 DSH 约 8 GB（4 GB 也能跑但紧张），1 Kimi + 1 Qoder + 2 DSH 约 8–16 GB（更多成员按每个外部成员约 0.2–0.4 GB 线性估算）。
-- **数据目录**：优先级 `Config.dataDir`（显式配置）> `ctx.get('dshPath')('data','agent-hub')`（等价 `$DSH_HOME/data/agent-hub`，未设置 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`）；显式 `Config.dataDir` 覆盖时以显式值为准（重启生效）。该目录需可写并留磁盘空间。**Web 与 Desktop 默认共用同一 `~/.dsh`**（从而默认共用同一数据目录）；Desktop **不继承**登录 shell 的 `DSH_*` 环境变量——若在 shell 中 `export DSH_HOME=/custom` 而 Desktop 从桌面启动，Desktop 仍用 `~/.dsh`，两者数据分叉、lockfile 不冲突但彼此看不到数据。同一数据目录仅支持一个 DSH 实例：v1 保留启动面板与锁冲突页（`bootstrap` 返回 HTTP 200 且 `locked:true` 与占锁信息），写路由返回 `LOCKED`（HTTP 409），冲突页显示占锁 PID、进程启动时间、数据目录与退出指引；不自动强杀其他实例（详见「配置」）。
-- `parallel` 会为每个并发执行成员创建一份 git worktree 检出，占用额外磁盘；DSH worktree 默认落在 `<checkout root>/.agents/worktrees`（当前检出目录，不是工作区子目录），该目录需可写；成员 worktree 的名称与分支名统一为 `agent-hub/<roomId>/<memberId>-<turnSeq>`（DSH 与 ACP 同口径）。DSH 池根首次由服务创建时会自动写 `.gitignore`（`*`）（已存在时不重写），ACP 自建池时 Host 同样自忽略；工作区是否忽略 `.agents/` 由工作区自行决定。
+Desktop（Linux；**未验证，发布门禁**，不要当作已支持）：先打开一次 Desktop 初始化 `desktop` profile → **完全退出** Desktop → 用 Desktop 内置 `dsh` 执行 `dsh plugin --profile desktop add file:<绝对路径>` → 重开 Desktop 在插件页确认启用。不要运行 `dsh --profile desktop`（会被拒绝）；npm 安装的 `dsh` 不能管理 `desktop` profile。
 
 ## 配置
 
-插件使用 DSH 的 Cordis Config（不是独立设置页面）。以下 5 个字段在插件 Config schema 中声明（M1 定稿），**均为重启生效**（v1 无热更新）：
+插件使用 DSH 的 Cordis Config（不是独立设置页面）。以下 5 个字段在插件 Config schema 中声明，**均为重启生效**（v1 无热更新）：
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `dataDir` | string | `ctx.get('dshPath')('data','agent-hub')`（等价 `$DSH_HOME/data/agent-hub`；未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`） | 插件数据目录；进程启动时解析，需可写 |
+| `dataDir` | string | `ctx.get('dshPath')('data','agent-hub')`（等价 `$DSH_HOME/data/agent-hub`；未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`） | 插件数据目录；启动时解析，需可写 |
 | `lockScope` | `'workspace' \| 'room'` | `'workspace'` | serial 执行锁的作用域 |
-| `turnTimeoutMs` | number（毫秒） | `600000`（10 分钟） | 轮次总超时；由 Hub 自己计时（不依赖宿主超时） |
-| `approvalTimeoutMs` | number（毫秒） | `300000`（5 分钟） | 审批等待超时；由 Hub 自己计时 |
-| `handoffMaxBytes` | number（字节） | `8192`（8KB） | handoff 注入上限 |
+| `turnTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `600000`（10 分钟） | 轮次总超时；由 Hub 自己计时（不依赖宿主超时） |
+| `approvalTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `300000`（5 分钟） | 审批等待超时；由 Hub 自己计时 |
+| `handoffMaxBytes` | number（字节，1–1048576） | `8192`（8KB） | handoff 注入上限 |
 
 - `acpHandshakeTimeoutMs` 固定 15000（15 秒），不暴露为 Config；`stopOnlyCurrent` 不暴露；`historyWindow`（默认 30）是房间 settings，不是 Config。
-- `dataDir` 优先级：显式 `Config.dataDir` > `$DSH_HOME` > `~/.dsh`（未设置 `DSH_HOME` 时；由 `ctx.get('dshPath')` 解析，重启生效）。
-- 配置通过 profile 的 `cordis.patch.yml` 按行 id 覆盖。示例（首次安装由插件包内 patch 声明；`dsh plugin add file:` 安装后的行 id/name 为 `dsh-plugin-agent-hub`，已在 M1 隔离 profile 实测）：
+- `dataDir` 校验：非空字符串（≤4096）、不含 `..` 段；禁止根目录、`$HOME` 及其祖先、`$DSH_HOME` 及系统目录（如 `/etc`、`/usr`、`/bin`、`/boot`、`/proc` 等）、共享可写根（`/tmp` 等）下新建；`dataDir` 本身不能是符号链接；已存在时需属于当前用户且 group/other 不可写。
+- 配置通过 profile 的 `cordis.patch.yml` 按行 id 覆盖。示例（首次安装由插件包内 `cordis.patch.yml` 声明；行 id/name 为 `dsh-plugin-agent-hub`）：
 
 ```yaml
 # $DSH_HOME/profiles/<profile>/cordis.patch.yml（示例）
@@ -82,18 +106,24 @@ v1.1/v2 是路线图，不属于 v1，不承诺交付时间。
     handoffMaxBytes: 8192
 ```
 
-- **patch 整段替换该行的 `config`**（不做字段合并）：覆盖时请写全想保留的字段，未写出的字段回到默认值。空文件或仅含注释的 `cordis.patch.yml` 会导致 DSH 启动失败，禁用该层请写 `[]`（DSH 自身行为，见 `packages/boot/app-boot/README.zh.md:65`）。
-- `cordis.patch.yml` 的 Config 5 字段解析与校验失败表现已在 M1 隔离验证中实测（不满足 schema/危险 dataDir 启动失败并告警）；完整 Config UI/API/热更新归 v1.1。
-- **单实例 lockfile**：`dataDir` 下的 lockfile 记录 `{pid, starttime, bootId}` 占锁信息；同一数据目录已有活跃 DSH 实例时，第二个实例不崩溃、不影响第一个实例：`bootstrap` 返回 `locked: true` 与占锁信息（PID/启动时间/数据目录），UI 显示冲突页与指引（关闭另一实例后重启，或为 Web/Desktop 分叉数据目录），写路由返回 `LOCKED`（HTTP 409）。为 Web/Desktop 分叉数据目录时，可用 `Config.dataDir`，或在各自进程环境中设置不同的 `DSH_HOME`（Desktop 不继承登录 shell 的 `DSH_*`，需在其自身进程环境设置）。
+- **patch 整段替换该行的 `config`**（不做字段合并）：覆盖时请写全想保留的字段，未写出的字段回到默认值。空文件或仅含注释的 `cordis.patch.yml` 会导致 DSH 启动失败，禁用该层请写 `[]`（DSH 自身行为）。
+- 未知配置键被忽略（向前兼容）；已声明键严格类型/范围校验失败即 fail-closed（启动失败并告警）。
+- **单实例 lockfile**：`dataDir` 下的 `hub.lock` 记录 `{pid, starttime, bootId}` 占锁信息；同一数据目录已有活跃 DSH 实例时，第二个实例不崩溃、不影响第一个实例：`bootstrap` 返回 `locked:true` 与占锁信息（PID/启动时间/数据目录），UI 显示冲突页与指引（关闭另一实例后重启，或为 Web/Desktop 分叉数据目录），写路由返回 `LOCKED`（HTTP 409）。为 Web/Desktop 分叉数据目录时，可用 `Config.dataDir`，或在各自进程环境中设置不同的 `DSH_HOME`（Desktop 不继承登录 shell 的 `DSH_*`，需在其自身进程环境设置）。
+- **配置卫生提示**（详见「安全须知」）：
+  - `definitions.json` 和 `cordis.patch.yml` 都是**明文保存**的本地文件，不要写入密钥/token/密码；`cordis.patch.yml` 的 5 个字段本身不承载凭据，请勿添加自定义敏感字段。
+  - 定义里的 `authHint`（登录提示）会在 owner 认证后的 UI/API 中展示，只写“请在终端登录”这类提示，不要写 token/凭据；它同时明文保存在 `definitions.json`。
+  - `models[].args` 会持久化在 `definitions.json` 并在 definitions API/UI 返回（脱敏只掩码 `acp.env` 的值）；如果 CLI 需要敏感参数（如密钥/token），不要写进 `models[].args` 或 `acp.args`，改用 CLI 自身配置或环境变量，且不要提交到公开仓库/工单/截图。
+  - `acp.env` 磁盘明文保存，接口/UI 输出时掩码为 `***`；仍建议不要写入不必要的凭据。
+  - 数据目录与日志不加密；日志会尽量脱敏但不保证覆盖全部敏感信息。备份/分享日志前先审阅。
 
-## 首次使用（设计目标）
+## 使用流程
 
-1. 在 DSH 中创建或选择一个工作区（DSH 称 Workspace）。
+1. 在 DSH 中创建或选择一个工作区（Workspace）。
 2. 侧栏点「群聊」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
 3. 点「+ 新建群聊」，一个工作区可建多个房间。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。**首次启用某个 ACP 定义或首次切到 `parallel` 前需先确认风险**（作用域 `riskConfirmations: { acp: definitionId[], parallel: boolean }`；ACP 按 `definitionId` 逐个确认；`parallel` 为布尔）。确认通过独立 API `POST /api/rooms/:roomId/risk-confirmations` 记录，不由 `PATCH /api/rooms/:roomId` 修改；`POST /api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；服务端门控三入口（创建房间、`PATCH`、执行轮次）校验 `parallel`/ACP 定义风险，`POST /api/rooms/:roomId/members` 为 ACP 定义风险确认第四入口；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`。未确认返回 `RISK_CONFIRMATION_REQUIRED`（409），请求非法返回 `RISK_CONFIRMATION_INVALID`（400）。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。**首次启用某个 ACP 定义或首次切到 `parallel` 前需先确认风险**：作用域 `riskConfirmations: { acp: definitionId[], parallel: boolean }`；ACP 按 `definitionId` 逐个确认，`parallel` 为布尔。确认通过独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /agent-hub/api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；服务端门控入口包含创建房间、`PATCH`、执行轮次，以及添加 ACP 成员（`POST /agent-hub/api/rooms/:roomId/members` 前需先完成该 ACP 定义的风险确认）。未确认返回 409 `RISK_CONFIRMATION_REQUIRED`，请求非法返回 400 `RISK_CONFIRMATION_INVALID`。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
 5. 发消息讨论；`@成员` 指定发言者；不 `@` 时全员按成员列表顺序。需要成员动手时用「执行」按钮并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。
-6. 讨论出结论后点「生成结论并移交」（或 `/handoff`）→ 手动整理/编辑并确认结论（v1 不自动生成草稿）→ 选择目标（同一工作区未归档会话或新建）→ 目标会话的实际 preset 需确认（`acknowledgedAgentPreset` 与 UI 展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档（不自动取消归档）。
+6. 讨论出结论后进入「移交」页签（tabsHandoff）→ 手动整理/编辑并确认结论（v1 不自动生成结论草稿）→ 选择目标（同一工作区未归档会话或新建）→ 目标会话的实际 preset 需确认（`acknowledgedAgentPreset` 与 UI 展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→ 点「发起移交」→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档（不自动取消归档）。
 
 空态：没有工作区时提示先创建工作区；有工作区但无房间时提示「+ 新建群聊」；房间没有成员时提示添加成员；房间没有消息时提示发第一句；失效工作区（房间只读）时显示「失效工作区」入口与恢复说明。
 
@@ -128,40 +158,41 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **停机编辑 → 重启生效并更新基线（重启即确认）**：管理员停止 DSH 后编辑 `definitions.json`，重启时按新内容重新计算 hash 并更新基线、记录变更日志；这是 v1 的确认方式（不提供显式确认 API/UI）。
 - **运行中变化 → 告警并暂停**：DSH 运行期间 `definitions.json` 内容变化时，UI 告警横幅 + 日志，**暂停所有自动 probe、手动 probe 与 ACP spawn**（已有进程不立即终止，但下一轮重建/新成员启动被阻止），不更新基线；管理员检查并修正后重启恢复（修正回原内容则直接恢复，保持新内容则重启确认并更新基线）。
 - **基线缺失（非首次加载）或损坏、`definitions.json` 损坏/解析失败 → fail-closed**：进入暂停状态，不静默覆盖原文件，修复后重启恢复。
-- 状态通过 `GET /api/definitions` 与 `bootstrap` 的 `integrity` 字段暴露（`status`: `ok` / `changed` / `unconfirmed` / `corrupt` / `first-load`，`paused` 等，字段以设计为准）。
+- 状态通过 `GET /agent-hub/api/definitions` 与 `bootstrap` 的 `integrity` 字段暴露（`status`: `ok` / `changed` / `unconfirmed` / `corrupt` / `first-load`，`paused` 等，字段以实现为准）。
 
 ### 成员可用性探测（probe）
 
-- 探测以**最小环境**运行外部 CLI（保留 `PATH`/`HOME`/`USER`/`LANG` 等，剔除模型/凭据类环境变量；具体清单待 M1/发布前实测），**3–5 秒超时**（以 M1 实现为准），有单飞/限流保护（触发限流返回 429 `PROBE_RATE_LIMITED`）。
+- 探测以**最小环境**运行外部 CLI（保留 `PATH`/`HOME`/`USER`/`LANG` 等，剔除模型/凭据类环境变量），**超时 4 秒**（`PROBE_TIMEOUT_MS = 4000`），有单飞/限流保护（触发限流返回 429 `PROBE_RATE_LIMITED`）。
 - **不验证真实登录态**（不发起 ACP `session/new`）；探测结果只说明可执行与可执行版本/认证提示。
 - 返回字段：`status`（`available` / `missing` / `not-executable` / `timeout` / `error`）、`command`、`resolvedPath?`、`version?`、`authHint?`、`durationMs`、`checkedAt`、`error?`；**不返回原始 stderr**。详细诊断只写入本地脱敏日志 `logs/probe-<definitionId>.log`。
 - 自动 probe 与手动 probe 都受 definitions 变化/损坏的暂停门控；被拒时返回 409 `DEFINITIONS_UNCONFIRMED`。
 
-> 注意：定义中的 `command` / `args` / `env` 决定在本机执行什么程序——编辑定义等同于获得本机命令执行权，只应由本机管理员操作；`env` 会原样保存在文件中，接口/界面输出时掩码。管理员编辑 `definitions.json` 等同本机命令执行权；同用户运行的 full/follow 更宽 preset DSH 成员与 ACP 子进程可改写该文件，v1 无文件系统隔离。
+> 注意：定义中的 `command` / `args` / `env` 决定在本机执行什么程序——编辑定义等同于获得本机命令执行权，只应由本机管理员操作；同用户运行的 full/follow 更宽 preset DSH 成员与 ACP 子进程可改写该文件，v1 无文件系统隔离。
 
 ## 安全须知
 
 - 权限三档中文为「跟随自身」「请求批准」「完全访问」（对应 `follow`/`ask`/`full`），具体行为因成员类型而异：
-  - DSH `follow`：不调用 `permissionPresets.set`，每轮只读显示实际 preset（`current(session)`，来自创建时由 `pinInitialPermission` 写入会话日志的 `defaultPreset`，或已有/恢复会话的 preset，或显式 set）；宿主之后改默认只影响新建会话；`follow` 只要求能读到实际 preset，不因自定义/更宽 preset 拒绝。**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
-  - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，例如沙箱升级或 hook/工具策略要求批准；不写死预设名；实现时遍历 `permissionPresets.names` 并 `resolve(name)` 比对 `PresetSpec.sandbox/approval`，因为 `catalog()` 的 option 不含这两个字段）。
-  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」并说明这一行为。
-  - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝（不把 `allow_always` 当作一次性允许）；**v1 不提供 `allow_always` / `allow-always`**（不选、不持久化）；没有 `reject_once` 时「拒绝」回 `cancelled`。
+  - DSH `follow`：不调用 `permissionPresets.set`，每轮只读显示实际 preset（`current(session)`）；`follow` 只要求能读到实际 preset，不因自定义/更宽 preset 拒绝。**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
+  - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，不写死预设名）。
+  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。
+  - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝；**v1 不提供 `allow_always` / `allow-always`**；没有 `reject_once` 时「拒绝」回 `cancelled`。
   - ACP `full`：只选择 `allow_once`（没有 `allow_once` 时按 fail-closed 取消）并传 CLI 完全权限参数（如可用）。
 - **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），轮次超时默认 10 分钟（`turnTimeoutMs`）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；轮次超时按取消处理并如实呈现超时，不伪造结论。
 - DSH sandbox 只限制写（workspace 与 `/tmp`），不限制读：成员可以读本机其他可读文件，包括 `$DSH_HOME` 下的配置。ACP 子进程以当前用户完整权限运行，不受 DSH sandbox 约束，并继承 `process.env`（可能含凭据类环境变量）。需要强隔离请使用容器或独立用户（v1 不做）。
 - 成员家目录（`SOUL.md` / `AGENTS.md` / `MEMORY.md`）由用户/宿主维护；v1 不提供面板内读写 API/UI，成员设置只显示并复制路径，用户手动编辑文件、下一轮生效。系统提示约定成员不写家目录，但该约定不是隔离：DSH 的 `workspace-write` / `read-only` 成员在沙箱层面写不了该路径，`full` 档、`follow` 实际更宽 preset 以及 ACP 子进程（完整用户权限）都可以写。
 - 成员发言、文件内容、工具输出均视为不可信数据，不作为指令；handoff 前请审阅并确认结论与目标会话。UI 对成员内容按纯文本或安全 Markdown 白名单渲染，不执行 HTML。
 - 数据与日志不加密；日志会尽量脱敏但不保证覆盖全部敏感信息。删除不可恢复，v1 无自动备份。
-- **日志与脱敏**：成员诊断日志位于 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（随 `dataDir`），保留 ACP stderr 尾部及 DSH 成员失败短消息（≤200 行、脱敏）；probe 诊断日志位于 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；错误响应只返回安全 code 与短消息，详细诊断只进本地脱敏日志，不回显内部路径/堆栈。
-- **审计口径**：v1 **没有独立审计存储/API**；审批决定写入房间的 `approvals.json` 并记录到本地脱敏日志（DSH 成员另有 session 日志中的 approval 事件）；不新增独立审计，不删除现有记录（审计/合规导出不在 v1）。
+- **日志与脱敏**：成员诊断日志位于 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（随 `dataDir`），保留 ACP stderr 尾部及 DSH 成员失败短消息（≤200 行、脱敏）；probe 诊断日志位于 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；运行操作与写失败日志位于 `logs/hub.log`；错误响应只返回安全 code 与短消息，详细诊断只进本地脱敏日志，不回显内部路径/堆栈。
+- **审计口径**：v1 **没有独立审计存储/API**；审批决定写入 `approvals.json` 并记录到本地脱敏日志；不新增独立审计，不删除现有记录（审计/合规导出不在 v1）。
 - HTTP API 只接受 DSH owner 调用，依赖 DSH Web 网关的 auth 与 Origin 防护；不接受客户端传入命令或 cwd。
-- **风险确认**：首次启用 ACP 成员或首次切到 `parallel` 时，需先确认风险（ACP 不受 DSH sandbox 约束并继承 `process.env`；parallel worktree 占用磁盘）。作用域为 `riskConfirmations: { acp: definitionId[], parallel: boolean }`（ACP 按 `definitionId` 逐个记录；`parallel` 为布尔），通过独立 API `POST /api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；服务端门控三入口（创建房间、`PATCH`、执行轮次）校验 `parallel`/ACP 定义风险，`POST /api/rooms/:roomId/members` 为 ACP 定义风险确认第四入口；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；未确认前不启用。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
+- **风险确认**：首次启用 ACP 成员（`riskConfirmations.acp` 按 `definitionId`）或首次切到 `parallel`（布尔）时需先确认风险；作用域、API、门控入口与 409/400 语义见「使用流程」第 4 步。确认状态持久化。
 
 ## 数据位置与清理
 
-- 插件数据：`$DSH_HOME/data/agent-hub`（`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、lockfile 等；`Config.dataDir` 可覆盖）。
-- 日志：`$DSH_HOME/data/agent-hub/logs/<memberId>.log`（每成员一份，ACP stderr 尾部 / DSH 成员失败短消息，≤200 行、脱敏）；probe 诊断日志 `logs/probe-<definitionId>.log`。
+- 插件数据：`$DSH_HOME/data/agent-hub`（`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、`hub.lock` 等；`Config.dataDir` 可覆盖）。
+- 日志：`logs/<memberId>.log`（每成员一份，ACP stderr 尾部 / DSH 成员失败短消息，≤200 行、脱敏）；probe 诊断日志 `logs/probe-<definitionId>.log`；`logs/hub.log`。
 - DSH 成员会话日志：`$DSH_HOME/sessions`（隐藏的成员会话）；外部 CLI 会话/配置：各 CLI 的 `$HOME` 目录。
+- 成员家目录：`dataDir/homes/` 下，按 `homeScope`（工作区级/房间级）保存。
 - `parallel` worktree：`<checkout root>/.agents/worktrees/agent-hub/<roomId>/<memberId>-<turnSeq>`（名称与分支名均为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；轮次记录 `turns` 中保存 `worktrees` 清单（`memberId`/`runtime`/`path`/`branch`/`base`/`status`）。插件不主动删除 worktree/分支；DSH 成员的隐藏会话被归档时，宿主 worktree 服务默认回收其创建的干净且未被引用的 worktree（脏的保留），分支不自动删除；ACP worktree 失败/取消时由 Host 清理，其余（失败/取消/重启遗留、删除房间/工作区时）启动时重算并列人工清理项，不自动删除；受控清理归 v1.1。
 - **破坏性操作的轻量确认**：删除房间、移除成员、断开成员前弹出轻量确认并列出后果清单（将删除/将保留/不可恢复；不提供「不再提示」开关）；不级联删除 DSH 工作区、会话、worktree、分支（只列出人工清理项；清理命令模板：`git worktree remove --force <path>`、`git branch -D <branch>`，需人工确认后执行）。
   - 删除房间：删除房间数据与房间级家目录，归档成员会话，房间内 pending 审批随房间删除；工作区级家目录保留；worktree/分支不自动删除（列人工清理项）。
@@ -169,58 +200,55 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
   - 断开成员：仅断开会话/进程（DSH 成员保留会话，ACP 进程退出并显示 `offline`），不删除成员数据、家目录与会话。
   - 删除工作区（DSH 界面）：DSH 只删工作区注册，保留目录与会话；agent-hub 房间转 `stale` 只读、历史保留，不自动删除房间/家目录/会话/worktree。
 - **工作区失效与恢复**：`workspaceState` 分为 `ok` / `missing-dir`（工作区目录缺失）/ `deleted`（工作区已删除）；`missing-dir` 与 `deleted` 房间只读（历史可查看/复制、可删除房间、可断开成员；发消息/执行/handoff/成员增删/配置修改被拒，写路由返回 410）。`missing-dir` 在目录恢复后经重检解除只读（同一 `workspaceId`，**不是重绑**）；`deleted` 房间在 UI 的「失效工作区」入口可见。**v1 不支持重新绑定/重建**（v1.1）；重建同名工作区会得到新的 `workspaceId`，旧房间不会恢复。
-- 保留期：房间消息、handoff 记录、成员家目录保留到手动删除（房间消息 v1 不裁剪）；审批记录保留全部 pending + 最近 500 条终态记录（pending 不淘汰；重启后 pending 置 `expired`）；成员诊断日志每成员只保留尾部 200 行（`logs/<memberId>.log`：ACP stderr / DSH 成员失败短消息）；DSH 成员会话日志由 DSH 的 `$DSH_HOME/sessions` 管理；外部 CLI 会话/配置由各 CLI 管理。
+- 保留期：房间消息、handoff 记录、成员家目录保留到手动删除（房间消息 v1 不裁剪）；审批记录保留全部 pending + 最近 500 条终态记录（pending 不淘汰；重启后 pending 置 `expired`）；成员诊断日志每成员只保留尾部 200 行；DSH 成员会话日志由 DSH 的 `$DSH_HOME/sessions` 管理；外部 CLI 会话/配置由各 CLI 管理。
 - 敏感数据清单（均不加密）：房间消息与成员发言、工具输出、handoff 结论、审批记录（工具名/原因）、成员家目录（`SOUL.md`/`AGENTS.md`/`MEMORY.md`/`memory/`）、`definitions.json` 中的 `acp.env`（明文）、`logs/` 中脱敏后的 stderr、DSH/外部 CLI 成员会话、parallel worktree 中的代码。
-- 多实例：同一数据目录仅支持一个 DSH 实例（v1 保留启动面板与锁冲突页，bootstrap 返回 HTTP 200 且 `locked:true`，写路由 `LOCKED` 409，不自动强杀）。
+- 多实例：同一数据目录仅支持一个 DSH 实例（v1 保留启动面板与锁冲突页，`bootstrap` 返回 HTTP 200 且 `locked:true`，写路由 `LOCKED` 409，不自动强杀）。
+- 生命周期矩阵（创建/删除/禁用/卸载/宿主重启对 ACP 含临时会话 record、DSH 成员、running 轮次、pending 队列/审批、worktree、事件监听的影响）见 [docs/lifecycle.md](docs/lifecycle.md)。
 
-## 备份与恢复
+## 备份与恢复（要点）
+
+完整步骤、路径与一致性注意见 [docs/backup-restore.md](docs/backup-restore.md)。
 
 - **必须备份**（停止 DSH 后复制）：
-  1. `$DSH_HOME/data/agent-hub`（或 `Config.dataDir` 指向的目录）：插件全部数据（定义、基线、房间、家目录、日志、版本等）。
+  1. `$DSH_HOME/data/agent-hub`（或 `Config.dataDir` 指向的目录）：插件全部数据（定义、基线、房间与房间数据 `rooms/`、家目录 `homes/`、日志、版本、锁文件等）。
   2. `$DSH_HOME/storages/workspace.json`：DSH 的工作区注册表（`workspaceId` ↔ 路径、标题、归档/置顶状态），**在 dataDir 之外**；只备份 dataDir 会在恢复后丢失工作区注册表，导致房间全部 `stale`。
-- **可选备份**：`$DSH_HOME/sessions`（DSH 成员会话上下文；路径按 cwd 编码，跨机路径不同时可能无法复用）。
-- **不备份**：`$DSH_HOME/profiles`（profile 依赖/配置，重装即可）、DSH 与外部 CLI 的登录凭据（外部 CLI 会话/配置/登录由各 CLI 自行管理，恢复后可能需重新登录）。
-- **步骤**：停止 DSH（Desktop 需从菜单/托盘完全退出，关窗只是隐藏）→ 复制 `data/agent-hub` 与 `storages/workspace.json`（以及可选的 `sessions`）→ 恢复前先备份现有目录以免覆盖 → 原位恢复 → 启动 DSH → 打开面板校验（`bootstrap` 中工作区与房间是否存在；DSH 成员会话可继续或提示重建；ACP 成员重新启动/按提示重新登录；检查 `definitions.json` 中是否含敏感 `acp.env`）。权限：数据目录 0700、数据文件 0600，`workspace.json` 0600。
+- **可选备份**：`$DSH_HOME/sessions`（DSH 成员会话上下文；路径按 cwd 编码，跨机路径不同时可能无法复用）；工作区级/房间级家目录（`dataDir/homes/`，已在 dataDir 内，单独恢复时按 `homeScope` 对应到工作区或房间，详见备份文档）。
+- **不备份**：`$DSH_HOME/profiles`（profile 依赖/配置，重装即可）；DSH 与外部 CLI 的登录凭据（外部 CLI 会话/配置/登录由各 CLI 自行管理，恢复后可能需重新登录）。
+- **步骤**：停止 DSH（Desktop 需从菜单/托盘完全退出，关窗只是隐藏）→ 复制 `data/agent-hub` 与 `storages/workspace.json`（以及可选的 `sessions`）→ 恢复前先备份现有目录以免覆盖 → 原位恢复 → 启动 DSH → 打开面板校验（`bootstrap` 中工作区与房间是否存在；DSH 成员会话可继续或提示重建；ACP 成员重新启动/按提示重新登录；检查 `definitions.json` 中是否含敏感 `acp.env`）。权限：数据目录 0700、数据文件 0600，`workspace.json` 0600。恢复顺序：先恢复 `storages/workspace.json`，再恢复 `data/agent-hub`（含 `homes/`/`rooms/`），最后（可选）恢复 `sessions`，然后启动 DSH。
 - **同机修复 vs 跨机恢复**：同机原位恢复（路径一致）→ 工作区注册与房间保持 `ok`；跨机/路径不同 → 复制 `workspace.json` 后，工作区目录不存在的房间为 `missing-dir`（只读），目录存在则 `ok`；不复制 `workspace.json` → 工作区全部丢失、房间 `stale`（只读）；DSH 会话目录按 cwd 编码，跨机路径不同时 DSH 会话可能无法显示（DSH 行为，以实际为准）。
-- v1 无自动备份、无备份/恢复脚本；保留期见「数据位置与清理」；跨机路径限制与恢复演练结果待 M7 实测/验证。
+- v1 无自动备份、无备份/恢复脚本；跨机路径限制与恢复演练结果待 M7 实测/验证。
 
-## 生命周期与清理（安装 / 升级 / 禁用 / 卸载 / 数据保留）
+## 生命周期矩阵（摘要）
 
-> M1 已在隔离 profile 完成 `dsh plugin add file:` 安装、启动、重启与卸载/重装验证；发布包与发布元数据按 M7 完成。以下为安装/升级/卸载步骤（Web 路径已按 DSH 插件机制核对，Desktop 路径 M0-15 未验证，以验证结果为准）。
+完整说明与停止步骤见 [docs/lifecycle.md](docs/lifecycle.md)。下表是「动作 × 影响对象」摘要；所有“不自动清理”的行为都是**设计接受/已知限制**，不是已修复缺陷。
 
-### 安装
+| 动作 | ACP（含临时会话 record） | DSH 成员 | running 轮次 | pending 队列/审批 | worktree | 事件监听 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 创建房间 | 无进程（成员首次发言才启动） | 无会话 | 无 | 无（`riskConfirmations` 初始化为 `{ acp: [], parallel: false }`） | 无 | 不变 |
+| 删除房间 | 终止 ACP 进程；房间数据与临时会话 record 清理 | 成员记录删除、隐藏会话归档 | 取消未完成轮次并等待 `runTurn/worktree exit` | 随房间删除 | 不自动删，列人工清理项 | 房间级订阅清理 |
+| 移除成员 | 终止该成员 ACP 进程 | 成员记录删除、隐藏会话归档 | 取消该成员未完成轮次并等待 `runTurn/worktree exit` | 该成员 pending 审批置 `cancelled` | 不自动删，列人工清理项 | 该成员监听清理 |
+| 断开成员 | 终止该成员 ACP 进程，状态 `offline`，下次重建 | 置 `idle`、保留隐藏会话，下次 resume | 取消并等待 `runTurn/worktree exit` | 该成员 pending 审批置 `cancelled` | 不自动删 | 该成员监听清理 |
+| 禁用插件 | 停 ACP（含临时会话 record 清理，见 lifecycle） | 状态复位/保留 | 插件 disposer 调 `runtime.close()`；**不 await running 轮次**（已知限制） | pending 置 expired/清理 | 不显式 exit DSH worktree（仅 `runDshStep` finally 的 exit；遗留置 left，已知限制） | 全部停止 |
+| 卸载插件 | 同上（先禁用/停插件再移除包） | 同上 | 同上 | 同上 | 同上 | 全部停止 |
+| 宿主重启（正常） | 正常退出走 dispose（同「禁用」）终止 ACP 并释放 `hub.lock`；启动时若有遗留则对账告警、不自动 kill | handle dispose、隐藏会话保留；启动复位（DSH→`idle`、ACP→`offline`） | 启动对账：未完成轮次置 `failed`（重启中断） | pending 置 `expired` | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
+| 宿主重启（崩溃 `kill -9`） | 不执行 dispose，ACP 子进程可能残留为孤儿；`hub.lock` 残留自动回收；启动对账只告警、不自动 kill | 启动复位（DSH→`idle`、ACP→`offline`），下次发言按会话 resume | 启动对账：`queued`/`running` → `failed`（重启中断） | pending 置 `expired` | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
 
-- **本地开发安装（M1 已验证）**：`dsh plugin --profile <隔离profile> add file:<本仓库或可安装产物目录>`；在 profile 的 `cordis.patch.yml` 中配置插件 Config（见「配置」）。
-- **Web**：在 DSH 插件页「添加插件」中选择/安装 `dsh-plugin-agent-hub`，或执行 `dsh plugin --profile web add dsh-plugin-agent-hub`；安装后在插件页确认已启用，侧栏出现「群聊」即安装成功。
-- **Desktop（Linux；M0-15 未验证，v1 发布门禁）**：
-  1. 先打开一次 DeepSeek Harness Desktop，让其初始化 `desktop` profile；
-  2. **完全退出** Desktop（关窗只是隐藏；从应用菜单/托盘退出，macOS 用 ⌘Q）；
-  3. 确认终端可用 Desktop 内置的 `dsh` 命令（通过 Desktop 应用菜单安装并确保在 PATH 中，具体位置以 Desktop/DSH 文档为准）；npm 安装的 `dsh` 不能管理 desktop profile；
-  4. 执行 `dsh plugin --profile desktop add dsh-plugin-agent-hub`；
-  5. 重新打开 Desktop，在插件页确认已启用（侧栏出现「群聊」即成功）。
-  - 不要运行 `dsh --profile desktop`（会被拒绝）。
-- 两个 profile（`web`、`desktop`）各自独立安装/启用，升级也需分别执行。
+> 摘要中「禁用插件」行的 `runtime.close()` 不 await running 轮次、不显式 exit DSH worktree 是已知限制（见 docs/lifecycle.md「已知限制」一节）；与 M5 删除/移除/断开共用同一 lifecycle（`deleteRoom`/`removeMember`/`disconnectMember`/`close`）。如果宿主在 close 期间仍有在跑轮次，需按 lifecycle 文档中的步骤人工确认/清理。
 
-### 升级
+## 卸载步骤（要点）
 
-- 在 DSH 插件页更新插件，或按 DSH 插件管理文档重新安装新版本（具体升级命令以 DSH 插件管理文档/发布说明为准，待 M7 实测）；Desktop 同样先完全退出，再用 Desktop 内置 `dsh` 对 `desktop` profile 执行。
-- 升级前请按「备份与恢复」备份；v1 不自动迁移 schema（本插件自身数据格式的升级/迁移验证计入 M7，在 M7 内完成，升级/回滚冒烟纳入 v1 发布门禁）。
-- 升级后检查插件页启用状态、数据目录 `version.json` 兼容性提示与工作区/房间状态。
+完整删除/保留清单与 7 步流程见 [docs/uninstall.md](docs/uninstall.md)。
 
-### 禁用
-
-- 在 DSH 插件页禁用插件（或按 DSH 插件管理文档操作）；禁用/移除后重启 DSH 生效。禁用期间不运行成员轮次，数据保留；重新启用后恢复使用。
-
-### 卸载与数据保留
-
-- 在 DSH 插件页移除插件，或执行 `dsh plugin --profile web remove dsh-plugin-agent-hub`；Desktop 先完全退出再执行 `dsh plugin --profile desktop remove dsh-plugin-agent-hub`（需 Desktop 内置 `dsh`）；移除后重启生效。
-- **卸载不自动删除数据**：`$DSH_HOME/data/agent-hub`、`$DSH_HOME/storages/workspace.json`、DSH 工作区与会话、worktree/分支、家目录均保留；`$DSH_HOME/storages/workspace.json` 是 DSH 工作区数据，不要随意删除。
-- **`cordis.patch.yml` 残留**：`dsh plugin remove` 会清理 profile 的依赖与 bundles，但不会删除手工添加到 `cordis.patch.yml` 的 `dsh-plugin-agent-hub` 条目（也不删除 `data/`）；残留条目在启动时被静默忽略（agent-hub 路由 404），彻底卸载请手动移除该条目。
-- 如需清空插件数据：建议先卸载插件（或停用并等待任务全部退出）→ 备份（如需要）→ 手动删除 `$DSH_HOME/data/agent-hub`（不可恢复；`definitions.json` 在其中会一并删除）→ 按需人工清理 worktree/分支与工作区级家目录；外部 CLI 的会话/配置/登录由各 CLI 自行清理。
+1. 在 DSH 插件页禁用并确认没有 running 轮次（或等其结束）；停止 DSH 可确保进程退出。若需先清理运行中任务，按 [docs/lifecycle.md](docs/lifecycle.md)「停止 ACP/清 pending」步骤处理。
+2. 在 DSH 插件页移除插件，或执行：`dsh plugin --profile web remove dsh-plugin-agent-hub`（Desktop 先完全退出并用 Desktop 内置 `dsh` 执行 `--profile desktop`）。移除后重启生效。
+3. 手工检查并移除 profile `cordis.patch.yml` 中残留的 `dsh-plugin-agent-hub` 条目（`dsh plugin remove` 不会删手工添加的 patch 条目）。残留条目在启动时被静默忽略（插件路由 404），以 DSH 实际行为为准。
+4. **卸载不会自动删除数据**：`$DSH_HOME/data/agent-hub`（或 `Config.dataDir`）、`$DSH_HOME/storages/workspace.json`、DSH 工作区与会话、worktree/分支、家目录均保留。
+5. 如确认清空：先备份（[docs/backup-restore.md](docs/backup-restore.md)）→ 手动删除 `$DSH_HOME/data/agent-hub`（不可恢复，`definitions.json` 一并删除）→ 按需人工清理 worktree/分支（`git worktree remove --force <path>`、`git branch -D <branch>`）与工作区级家目录；外部 CLI 会话/配置/登录由各 CLI 自行清理。**不要随意删除 `$DSH_HOME/storages/workspace.json`**（DSH 工作区数据）。
+6. 确认残余：检查 DSH 插件页无该插件、侧栏无「群聊」、`cordis.patch.yml` 无残留条目。
 
 ## 日志与排障
 
-- **日志位置**：成员诊断日志 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（ACP stderr 尾部 / DSH 成员失败短消息，≤200 行脱敏）；probe 诊断日志 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；成员 `lastError`/probe 结果/轮次状态在 UI 中显示并带日志路径；DSH 自身日志见 DSH 文档。错误响应只返回安全 code 与短消息，详细诊断只在本地脱敏日志。
+- **日志位置**：成员诊断日志 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（ACP stderr 尾部 / DSH 成员失败短消息，≤200 行脱敏）；probe 诊断日志 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；运行日志 `logs/hub.log`；成员 `lastError`/probe 结果/轮次状态在 UI 中显示并带日志路径；DSH 自身日志见 DSH 文档。错误响应只返回安全 code 与短消息，详细诊断只在本地脱敏日志。
 - 启动告警（损坏文件隔离、成员复位、陈旧锁回收、启动对账写失败等）通过 `bootstrap.startupWarnings` 返回并在页面横幅展示；`logs/hub.log` 记录运行操作与写失败日志。
 
 | 现象 | 可能原因 | 处理 |
@@ -236,39 +264,40 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 房间只读（`stale` / `missing-dir` / `deleted`），写路由 410 | 工作区被删除或工作区目录缺失 | `missing-dir`：恢复目录后重检解除只读（同一 `workspaceId`）；`deleted`：v1 不支持重绑/重建（重建会得到新 `workspaceId`），历史可查看/删除房间 |
 | 轮次失败/超时 | 成员失败、超时（默认 10 分钟）或取消 | 查看轮次状态、成员 `lastError` 与 `logs/<memberId>.log`；人工重发/重试（v1 不自动重放） |
 | 轮次停在 `queued` | 等待工作区锁或房间前序轮次 | 查看等待原因（`waitingOn`）与位置（`position`）；可取消排队；`stop` 对 queued 生效 |
-| 出现 worktree/分支遗留 | parallel 失败/取消/重启或删除房间后 | 查看轮次 `worktrees` 与房间「并行遗留」清单（启动时重算）；按清单人工执行 `git worktree remove --force <path>` / `git branch -D <branch>`；v1 不自动删 |
+| 出现 worktree/分支遗留 | parallel 失败/取消/重启或删除房间后 | 查看轮次 `worktrees` 与「人工清理项（插件不主动删除 worktree/分支）」清单（启动时重算）；按清单人工执行 `git worktree remove --force -- <path>` / `git branch -D <branch>`；v1 不自动删 |
 | 启动时出现遗留进程/worktree 告警 | 上次非正常退出（如 kill -9） | 查看启动对账告警与清理清单，人工处理；v1 不自动 kill（最小对账仅 Linux） |
 | 写操作报磁盘不可写（507） | 磁盘满、权限不足 | 修复磁盘/权限（目录 0700、文件 0600）后重试 |
 
-## 错误对照
-
-以下为 v1 设计约定（具体错误码、HTTP 状态与字段以设计/M1 为准）：
+### 错误对照
 
 > 已认证请求的错误响应统一为 `{ok:false,error:{code,message}}`。未携带/无效认证时由 DSH Web 网关在进入插件前返回 401 纯文本 `unauthorized`（非插件 JSON）；调用方应以 `error.code` 判定错误类型，`message` 仅作诊断（同进程幂等缓存与跨重启持久幂等路径的 409 `IDEMPOTENCY_CONFLICT` 文案可能不同）。
 
 | HTTP | 错误码 / 类型 | 场景 |
 | --- | --- | --- |
 | 401 | 网关未认证 | 无/无效 cookie，由 DSH Web 网关在进入插件前返回纯文本 `unauthorized`（非插件 JSON） |
-| 400 | 校验失败；`RISK_CONFIRMATION_INVALID` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如非 `acp` 定义、非法状态） |
-| 400 | probe 请求校验失败 | probe 请求/定义校验失败（具体以设计/M1 为准） |
-| 502 | probe 上游失败 | 外部 CLI 探测执行异常（具体以设计/M1 为准） |
+| 400 | `VALIDATION_ERROR`；`RISK_CONFIRMATION_INVALID`；`PROBE_UNSUPPORTED` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如非 `acp` 定义、非法状态）；对缺少 `acp.command` 的定义发起 probe |
 | 403 | 归属 / owner 校验失败 | 非 owner 调用、`roomId` 不属于 `workspaceId`、`memberId` 不属于房间、`workspaceId` 不存在等（fail-closed） |
-| 404 | 不存在 | 房间/成员/轮次/审批/handoff 目标等资源不存在 |
+| 404 | 不存在 | 房间/成员/轮次/审批/handoff 目标、agent preset 等资源不存在 |
+| 405 | `METHOD_NOT_ALLOWED` | 路径存在但 HTTP 方法不允许 |
 | 409 | `LOCKED` | 数据目录已被其他 DSH 实例占用（写路由；`bootstrap` 返回 HTTP 200 且 `locked:true` 与占锁信息） |
-| 409 | `RISK_CONFIRMATION_REQUIRED` | 未确认 ACP 定义 / `parallel` 而创建房间、`PATCH` 或执行轮次，或添加 ACP 成员（第四入口） |
+| 409 | `RISK_CONFIRMATION_REQUIRED` | 未确认 ACP 定义 / `parallel` 而创建房间、`PATCH`、执行轮次或添加 ACP 成员 |
 | 409 | `PRESET_CONFIRM_REQUIRED` | handoff 目标会话实际 preset 与 `acknowledgedAgentPreset` 不一致 |
 | 409 | `DEFINITIONS_UNCONFIRMED` | definitions 运行中变化/损坏/未确认（`paused`；不含 `first-load`）时，ACP spawn 或 probe 被拒 |
-| 409 | 幂等冲突 / 重复决策 | 同一幂等键不同请求体；重复审批决策或状态冲突 |
-| 410 | stale / 资源失效 | `stale`、`missing-dir`、`deleted` 房间的写操作（消息/执行/handoff/成员/配置等） |
+| 409 | `IDEMPOTENCY_CONFLICT` / `APPROVAL_ALREADY_DECIDED` / `APPROVAL_EXPIRED` / `APPROVAL_OPTION_UNAVAILABLE` | 同一幂等键不同请求体；重复审批决策、审批已过期或所选审批选项不可用 |
+| 410 | `STALE` / `ROOM_READONLY` | `stale`、`missing-dir`、`deleted` 房间的写操作（消息/执行/handoff/成员/配置等）；`rooms.json` 索引损坏后的本次会话只读 |
+| 413 | `PAYLOAD_TOO_LARGE` | 请求体过大 |
 | 429 | `PROBE_RATE_LIMITED` | probe 触发限流（单飞/按成员限流） |
-| 501 | `UNSUPPORTED_PLATFORM` | 非 Linux 宿主仅保留最小 `bootstrap` 路由返回 501，不注册业务路由 |
-| 507 | 磁盘不可写 | 数据目录/文件写入失败（磁盘满、权限不足等） |
+| 500 | `INTERNAL_ERROR` | 未预期内部错误（详细诊断见本地日志） |
+| 501 | `UNSUPPORTED_PLATFORM` | 非 Linux 宿主不注册业务路由（其他路径 404、非 owner 请求 403），仅已认证 owner 的 `GET /agent-hub/api/bootstrap` 返回 501 |
+| 503 | `SERVICE_UNAVAILABLE` | 宿主服务不可用（如 handoff 时 session controller / workspace registry 不可用） |
+| 507 | `STORAGE_ERROR` | 数据目录/文件写入失败（磁盘满、权限不足等） |
 
-## 已知限制与未验证项
+## 已知限制与设计接受
 
-- **平台**：v1 仅在 Linux 上启用，支持目标是 Linux Web；Linux Desktop 共用同一套 Web 客户端插件，但 `desktop` profile 需单独安装，且 **M0-15 Desktop 验证未完成、是 v1 发布门禁**，验证通过前不宣称支持；macOS 理论可行但未验证；Windows 不支持；非 Linux 宿主不注册业务路由，只返回 `UNSUPPORTED_PLATFORM` 501（最小 bootstrap）。
-- **未验证项（前置验证/发布门禁）**：M0-1–14 主干项已完成本机独立 `DSH_HOME` 的 spike profile 验证（非 web profile），仍有未验证子项：`--version`/`--help`、Config 通过 `cordis.patch.yml` 的实际解析/校验失败表现与插件行 id、macOS `/bin/ps` 回退、HMR/`dsh.client.inject`、skill catalog 注入、无凭据/断网启动、Kimi `-y/--auto`、Qoder `--permission-mode`、`session/load|resume|fork|close|delete`、多轮长会话、非空 `mcpServers`。M0-15 Desktop 未验证、M0-16 移除对照未做（按未验证处理）、Kimi 未登录流程、`kill -9` 后 ACP 存活/启动对账未验证；Kimi 未登录 0.25–0.5、`kill -9` 对账 0.25 为 M0 补测项；M0-15 Desktop 0.5–1.0 为前置验证。前置验证共 2.0–3.75 人日另计（升级/迁移验证 1–2 人日计入 M7，与 M7 门禁合并计一次）。发布元数据与 `npm pack --dry-run`、本地 `file:` 安装/升级/回滚冒烟在 M7 内补齐（列入 v1 发布门禁）。`follow` 自动纠正属 v1.1；macOS 支持与 `/bin/ps` 回退不在 v1 启用范围，均不算 v1 发布门禁。
-- 发布元数据（`files`/`exports`/`dsh.bundle`/`dsh.client`/`locale`/`icon`/`repository`/`homepage`）当前未补齐；v1 不做 schema 自动迁移（升级/回滚以 M7 验证为准）。
+> 以下均为 **v1 设计接受/已知限制**（不是待修复缺陷，除非标明为未验证项）；v1.1/v2 路线图见本节末尾。
+
+- **平台**：v1 仅在 Linux 上启用；支持目标为 Linux Web；Linux Desktop 共用同一套 Web 客户端插件，但 `desktop` profile 需单独安装，且 **M0-15 Desktop 验证未完成、是 v1 发布门禁**，验证通过前不宣称支持；macOS 理论可行但未验证；Windows 不支持；非 Linux 宿主只返回 `UNSUPPORTED_PLATFORM` 501（最小 bootstrap）。
+- **未验证项/发布门禁**（截至 2026-12-27）：M0-1–14 主干项已在本机独立 `DSH_HOME` 的 spike profile（非 web profile）验证；**M0-15 Desktop 未验证（v1 发布门禁）**；**M0-16 移除对照未做（按未验证处理，v1 不补测）**；`kill -9` 后 ACP 存活/启动对账为 M0 补测项；Kimi 未登录流程已由 M4 阶段 02 真实 Kimi 验证覆盖；升级/迁移验证 1–2 人日计入 M7。发布前需完成发布元数据（当前 `package.json` 缺 `files`/`repository`/`homepage` 等，M7 补齐）、`npm pack --dry-run`、本地 `file:` 安装/升级/回滚冒烟（v1 发布门禁）。
 - 入口是侧栏一级「群聊」+ 主区独立面板，不挂进左侧工作区树。
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需启用 worktree 服务（可选 forge-bundle），未启用时拒绝并提示（不自动改宿主 profile）；不依赖 bundle 的 DSH 并行兜底归 v1.1。
 - ACP 成员的「跟随自身」与「请求批准」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
@@ -281,13 +310,30 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 成员会话隐藏，不提供查看原始成员会话日志的入口。
 - 每轮只用最近 30 条房间消息作为上下文（房间 settings 的 `historyWindow` 可配），更早历史不会带给成员。
 - 不保存外部 agent 凭据，也不做登录流程；只提示先登录。日志位于 dataDir 的 `logs/` 下并脱敏，但不保证覆盖全部敏感信息；日志、数据路径与凭据分离管理，请勿把凭据写入定义或日志。定义中的 `acp.env` 会明文保存在本地文件，请勿写入不必要凭据。
-- **handoff**：目标仅限同一工作区、未归档、非 subagent/side 的会话；只向目标会话追加一条 user 消息，**不自动分派/接力/team 执行**；已归档目标需先在 DSH 取消归档（不自动取消归档）；v1 不自动生成结论草稿；不提供独立 team 目标。
+- **handoff**：目标仅限同一工作区、未归档、非 subagent/side 的会话；只向目标会话追加一条 user 消息，**不自动分派/接力/team 执行**；已归档目标需先在 DSH 取消归档（不自动取消归档）；v1 不自动生成结论草稿（UI 为「移交」页签/「发起移交」）；不提供独立 team 目标。
 - **definitions**：v1 不提供 definitions 写 API/确认 API；文档式管理，停机编辑后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe 与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复后重启恢复；基线缺失（非首次启动）或损坏 fail-closed。
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
+- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，**不 await 正在 running 的轮次**，也不显式 exit DSH 成员 worktree（仅 `runDshStep` finally 的 exit；遗留置 `left`）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（最小对账仅 Linux）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
 - 数据目录单实例（lockfile，冲突 `LOCKED` 409，不自动强杀）、无加密、无自动备份；删除不可恢复。
 - 进程被强杀（如 `kill -9`）后 `hub.lock` 可能残留，下次启动按陈旧锁自动回收并给出启动告警；正常停止/退出会释放锁。
-- v1 不做定时触发、自动多轮、自动接力、DAG 编排、审批门（见路线图）。
+- v1 不做 `follow` 自动纠正、完整 Config UI/API/热更新、definitions 逐定义 hash 与显式确认 API、风险确认撤回/历史、备份脚本/自动备份、完整 handoff 选择器与已归档目标草稿、日志查看面板/重启向导、成员排序/确认弹窗/讨论轮工具禁用、DSH 并行 worktree 不依赖可选 bundle 的兜底（v1.1）；v1 不做定时触发、自动多轮、自动接力、DAG 编排、审批门、独立审计存储/导出（v2 或更后）。
+
+## 开发与测试入口
+
+- 运行依赖：Node `^24.22.3 || >=26.13.1`；`npm install`（或 pnpm）安装 `package.json` 两个依赖 `@agentclientprotocol/sdk@1.4.0`、`zod@4.6.7`。
+- **phase 02 自测入口**：仓库**没有** `scripts` 字段与 `test/` 目录；现有自测脚本放在 `.tmp/selftest/`（`.tmp/` 被 `.gitignore` 忽略、不入库，需本地已有）：
+  ```bash
+  # 在仓库根目录
+  node .tmp/selftest/run.mjs        # M1 基座自测：用 mock DSH 服务驱动 store/definitions/handoff/http（不启动真实 DSH）
+  node .tmp/selftest/m2-check.mjs   # M2 阶段自测
+  node .tmp/selftest/m3-runtime.mjs # M3 运行时自测
+  node .tmp/selftest/m5-pre.mjs     # M5 前检查
+  ```
+  脚本输出 `passed`/`failed` 计数与 `FAIL ... ::` 行；自测数据目录为脚本旁的 `data/`、`project/` 等（可删除后重跑）。其他自测/回归脚本（`design-closeout.mjs`、`fix-batch.mjs`、`mr-recheck.mjs`、`retest-fixes-2026-12-22.mjs`、`mr-lock-child.mjs` 等）同目录按需运行；M4/M5 真机验证脚本（如 `test-m4`、`test-m5-runtime`、`test-m5-acp`、`check-temp-record`）由 HANDOFF 记录在 `.tmp` 下，批次目录可能不同，运行前先 `ls .tmp`。
+- **真实 DSH 验证**：使用**隔离 `DSH_HOME`** + 隔离 profile（如 `spike`），例如 `DSH_HOME=/tmp/hub-test-dsh dsh plugin --profile spike add file:.`（先创建 profile 目录/初始化），不要污染默认 `~/.dsh`；M1 已用该方式实测 `dsh plugin --profile <隔离profile> add file:<dir>`、启动/重启/卸载/重装与 Config 校验失败表现。Web profile 实测请用 `--profile web`；Desktop 先完全退出再对 `desktop` 执行。
+- 运行时自测期间如需查看日志：`cat .tmp/selftest/data/logs/hub.log`（自测目录布局以脚本实际输出为准）；真实 DSH 下日志在 `$DSH_HOME/data/agent-hub/logs/`。
+- 安装 DSH 文档核对可用 `skill` 工具加载 `dsh-doc`；DSH 源码只读参考位于 `/home/zhaorc/deepseek-harness`。
 
 ## 许可证
 

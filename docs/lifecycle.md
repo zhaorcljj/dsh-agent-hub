@@ -1,0 +1,83 @@
+# 生命周期矩阵
+
+本文档描述房间、成员与插件自身在**创建 / 删除 / 移除成员 / 断开成员 / 禁用插件 / 卸载插件 / 宿主重启**时，对以下资源的影响：ACP 进程（含临时会话 record）、DSH 成员会话、正在运行的轮次与排队、pending 审批、worktree、事件监听。
+
+> 实现位置（源码核对基准，2026-12-27）：`lib/runtime.js` 的 `HubRuntime.close()`、`releaseRoom()`、`releaseMember()`；`lib/acp.js` 的 `AcpManager.close()`、`releaseRoom()`、`releaseMember()`、`reconcileStartup()`；`lib/store.js` 的 `deleteRoom()`、`removeMember()`、`disconnectMember()`、启动对账；`index.js` 用 `ctx.effect` 注册关闭钩子（`runtime.close()` + `store.close()`）。
+>
+> 标注「**已知限制/设计接受**」的条目是 v1 当前实现行为，不是缺陷修复项；其余按代码实际行为描述。
+
+## 一、矩阵
+
+| 触发事件 | ACP 进程（含临时会话 record） | DSH 成员 | running 轮次 / queued 队列 | pending 审批 | worktree | 事件监听 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **创建房间** | 无进程（成员添加后首次发言才启动） | 无会话 | 无 | 无（`riskConfirmations` 初始化为 `{ acp: [], parallel: false }`） | 无 | 不变 |
+| **删除房间** | 该房间全部 ACP 记录终止（`acp.releaseRoom`），含临时会话 record | 该房间全部 DSH 成员 handle 释放；成员隐藏会话**归档** | 先阻塞新轮次，取消未完成与排队轮次并等待退出（`entry.cancel` + 等待，等待上限 15 秒，超时告警后继续）；剩余未完成轮次在删除流程中取消 | 内存中 pending 以 `cancelled` 结束；随房间数据一起删除 | **不自动删除**；删除前 UI 在确认框中基于轮次 `worktrees` 展示人工清理项，房间目录删除后记录随之移除；不级联删除 worktree/分支 | 房间删除后通知运行时（`roomDeleted`）唤醒其他房间；监听本体不变 |
+| **移除成员** | 该成员全部 ACP 记录（含临时 record）终止（`acp.releaseMember`） | 取消未完成/排队轮次后释放 handle，并**归档**该成员的 DSH 隐藏会话 | 取消该成员未完成/排队轮次（error「成员已移除」）；等待该成员 runTurn/waitForPromise 退出（默认最长 15 秒，超时告警后继续释放） | 该成员 pending 审批置 `cancelled` | 不自动删（遗留列人工清理项） | 不变 |
+| **断开成员** | 该成员全部 ACP 记录（含临时 record）终止；成员置 `offline`，**下次发言从房间历史重建上下文** | 释放 handle，**保留隐藏会话**（不归档），下次发言 `resume`；成员置 `idle` | 取消该成员未完成/排队轮次（error「成员已断开」） | 该成员 pending 审批置 `cancelled` | 不自动删（遗留列人工清理项） | 不变 |
+| **禁用插件**（宿主卸载插件） | `runtime.close()` → `acp.close()`：全部房间 ACP 记录与临时 record 终止；临时 record 从房间跟踪中移除 | 全部 handle `dispose()`（会话**不归档**，保留） | 全部 running 轮次 `cancel('运行环境关闭')`；**不 await 等待完成**；下次启动时未完成轮次置 `failed`（「重启中断」） | 内存中 pending 审批 resolve `cancelled`（不自动放行）；落盘的 pending 记录待下次启动置 `expired` | **不显式 exit**（`close()` 不等待 runDshStep 的 finally）；遗留 worktree 下次启动标记 `left` 并告警 | `disposers` 执行：移除 `approval/request` 与 `session/event` 监听；停止 reconcile 定时器 |
+| **卸载插件** | 同「禁用」的 dispose 路径；插件代码从 profile 移除，不再注册路由（`cordis.patch.yml` 残留条目被忽略，路由 404） | 同「禁用」；隐藏会话保留在 `$DSH_HOME/sessions` | 同「禁用」 | 同「禁用」 | 同「禁用」 | 同「禁用」；插件数据目录（含房间数据）**保留** |
+| **宿主重启（正常退出）** | 宿主执行插件 dispose → 同「禁用」；正常退出应释放 `hub.lock` | 同「禁用」 | 同「禁用」；下次启动对账把未完成轮次置 `failed`（「重启中断」） | 内存审批 `cancelled`；下次启动加载时 pending 全部置 `expired`（`decidedBy: system`） | 同「禁用」 | 下次启动 `runtime.init()` 重新注册监听 |
+| **宿主重启（崩溃 / `kill -9`）** | **不会调用 dispose**：ACP 子进程可能残留为孤儿；启动时 `acp.reconcileStartup()` 用 `/proc/<pid>/stat` 的 `starttime` 核验 `members[].session.pid` 与 `temporaryAcpRecords`，**只告警不自动 kill**，并给出人工清理命令；临时 record 告警后从房间跟踪中移除 | 无 dispose；启动后成员状态复位（DSH → `idle`），下次发言按会话 `resume`（会话存在时） | 启动对账：`queued`/`running` → `failed`（error「重启中断」），清空 `activeTurnId` | 启动对账：所有 pending → `expired`（不自动放行） | 轮次中 `status: 'created'` 的 worktree → `left` 并告警「worktree left by interrupted run ... manual cleanup required」 | 启动时重新注册监听、重启 reconcile 定时器 |
+
+> 补充：宿主 `worktree` 服务在**成员会话归档**时按默认策略回收其创建的干净且未被引用的 worktree（分支保留）；ACP worktree 在失败/取消时由 Host 清理。其余失败/取消/重启遗留与删除房间/工作区时的 worktree 由插件启动时重算并列人工清理项，**不自动删除**（受控清理归 v1.1）。
+
+## 二、与 M5 删除 / 移除 / 断开共用的 lifecycle
+
+删除房间、移除成员、断开成员与插件关闭/卸载共用同一套释放路径，保证行为一致：
+
+1. `store.deleteRoom(roomId)`：先 `blockTurnMembers(roomId, '*')` 阻塞并取消该房间轮次，写 `.deleting-room.json` 标记与 created-requests 墓碑，取该房间成员会话列表；调用 `runtime.releaseRoom(roomId, memberSessions)` 完成释放；随后取消剩余未完成轮次、从 `rooms.json` 索引移除房间、删除房间目录、在 `homeScope === 'room'` 时删除 `homes/rooms/<roomId>`（工作区级家目录保留）、通知运行时 `roomDeleted` 唤醒其他房间。
+2. `store.removeMember(roomId, memberId)`：取消该成员未完成/排队轮次、该成员 pending 审批置 `cancelled`，删除成员记录与成员配置，`notifyRuntime('memberRemoved', …)` → `runtime.releaseMember({ archive: true })`：`abortMember` → 等待该成员 runTurn/lane（默认 15 秒上限）→ `acp.releaseMember` → 释放 DSH handle → 归档 DSH 隐藏会话。家目录不自动删（`homeScope` 提示手动），外部 CLI 数据不动。
+3. `store.disconnectMember(roomId, memberId)`：取消该成员未完成/排队轮次、pending 审批置 `cancelled`，DSH 会话保留（`session` 字段保留，不归档），ACP 成员 session 置 `null`；`notifyRuntime('memberDisconnected', { archive: false })` → `runtime.releaseMember({ archive: false })`。成员记录、家目录、会话、历史消息全部保留。
+4. `runtime.close()`（禁用/卸载/宿主正常退出）：`closed = true` → 清 reconcile 定时器 → 执行并清空 `disposers`（移除 `approval/request`、`session/event` 监听）→ 对所有 running 轮次 `entry.cancel('运行环境关闭')` → 对每个未结束的审批 `resolve('cancelled')` → `await acp.close()`（全部 records 与 temporaryRecords `terminateRecord`）→ 对每个 handle 执行 `dispose()` 与 disposers。之后 `index.js` 的关闭钩子再 `store.close()`。
+
+> **已知限制（设计接受）**：`runtime.close()` **不 await** running 轮次完成，也不显式调用 DSH worktree 服务的 `exit`（DSH worktree 的 `exit` 只发生在 `runDshStep` 的 `finally` 中，且不建新 worktree）。因此：
+> - 禁用/卸载时若成员正在执行，关闭不会等待其结束；进程退出/下次启动时按启动对账把未完成轮次置 `failed`，遗留 worktree 置 `left`；
+> - DSH 成员会话被归档后，宿主 worktree 服务会按默认策略回收干净未引用 worktree（见上）；其余遗留需要人工清理；
+> - ACP 子进程的终止是显式的（`acp.close()`），但宿主被强杀时不经过 dispose，孤儿进程只在下次启动告警，需人工按告警命令处理。
+
+## 三、停 ACP（含临时会话）、exit worktree、清 pending 的步骤
+
+### 3.1 禁用插件前（推荐顺序）
+
+1. **停止轮次与排队**：在群聊 UI 对运行中轮次点「停止」，对排队中的轮次取消排队；或调用 `POST /agent-hub/api/rooms/:roomId/stop`（需要 owner 认证）。
+2. **断开外部成员**（可选但推荐）：成员卡点「断开」→ 取消该成员未完成/排队轮次并等待其 `runTurn`/`waitForPromise`，终止该成员 ACP 记录（含临时会话 record），pending 审批置 `cancelled`；DSH 成员隐藏会话保留（下次 `resume`）。此步让 ACP 进程有明确的终止点，而不是只依赖 `close()` 的取消竞态。
+3. **等 parallel 成员结束**：确认轮次已是 `done` / `failed` / `cancelled`，让 `runDshStep` 的 `finally` 执行 DSH worktree `exit`；失败/取消遗留的 worktree 会在删除房间或启动对账时列为人工清理项。
+4. 在 DSH 插件页**禁用插件**（或执行卸载流程），按需重启 DSH，使 dispose 路径执行。
+5. 打开群聊面板或查看 `GET /agent-hub/api/bootstrap` 的 `startupWarnings`，按告警处理遗留项（见 3.3）。
+
+### 3.2 卸载插件
+
+卸载流程见 [卸载步骤](uninstall.md)。卸载时插件的 dispose 与「禁用」相同：全部 ACP 记录与临时 record 终止、DSH handle dispose、监听移除；**数据目录与 `$DSH_HOME/storages/workspace.json` 保留**。
+
+### 3.3 宿主重启 / 异常退出后的清理
+
+正常退出：宿主会执行插件 dispose（同「禁用」）；`hub.lock` 正常退出时释放。
+
+异常退出（崩溃 / `kill -9`）：dispose 未执行，按启动告警人工处理：
+
+1. **遗留 ACP 进程**：启动时 `acp.reconcileStartup()` 对 `rooms` 中 `members[].session.pid` 与 `room.temporaryAcpRecords` 逐条用 `/proc/<pid>/stat` 核验启动时间，输出中文告警并给出清理命令。按告警中的 PID / 进程组执行：
+   - `kill -TERM -<pgrp>`（进程组）或 `kill -TERM <pid>`；
+   - 不要盲目 `pkill kimi` / `pkill qodercn`，避免杀到其他终端中的同名进程；
+   - 启动时不会自动 kill（**已知限制/设计接受**：v1 仅告警，不自动向外部 CLI 进程发信号）；已告警的临时 record 会从房间跟踪中移除，成员 `session.pid` 记录保留（下次使用重建）。
+2. **遗留 worktree**：启动对账把上次轮次里 `status: 'created'` 的 worktree 记为 `left` 并告警。人工确认后执行：
+   - `git worktree list` 找到路径；
+   - `git worktree remove --force <path>`；
+   - `git branch -D <branch>`（分支名 `agent-hub/<roomId>/<memberId>-<turnSeq>`）。
+   - v1 不自动删 worktree/分支（**已知限制/设计接受**）。
+3. **pending 审批**：启动加载时全部置 `expired`（`decidedBy: system`），**不自动放行**，无需手动清理；如需要清理只能通过删除房间（随房间数据一起删除）或在运行中等待超时（默认 5 分钟，`approvalTimeoutMs`）。
+4. **pending 队列（queued 轮次）**：重启后不会恢复，启动对账直接置 `failed`（「重启中断」）；无需清理。运行中可用「停止」或取消排队；队列本身无独立持久文件。
+5. **未完成轮次**：`failed`（error「重启中断」），如实展示，v1 不自动重放。
+6. 成员状态：ACP 成员启动后为 `offline`（下次发言重新启动并重建上下文），DSH 成员为 `idle`（下次发言按存在的隐藏会话 `resume`）。
+
+### 3.4 事件监听
+
+- 监听由 `runtime.listen()` 注册：`ctx.on('approval/request', …)`（`prepend`，用于接管成员审批请求）与 `ctx.on('session/event', …)`（用于推送运行时事件与清理）。
+- 移除由 `runtime.close()` 执行 `disposers`，覆盖禁用、卸载、宿主正常退出。
+- 启动/重新启用时 `runtime.init()` 重新注册；宿主侧会话/审批事件由 DSH Cordis 事件总线传递，不依赖插件持久状态。
+- `reconcileTimer` 由 `close()` 清除；`init()` 启动，按 `RECONCILE_INTERVAL_MS` 周期调用 `refreshStaleUnfinished()`（工作区失效时释放该房间成员句柄）并调度各房间的 reconcile。
+
+## 四、`deleting-room` 中途失败与孤儿目录
+
+- 删除房间先在房间目录写 `.deleting-room.json` 标记并在 `rooms.json` 中移除索引；若删除目录失败，索引已移除但目录保留，`.deleting-room.json` 标记存在。
+- 下次启动时：未索引但带 `.deleting-room.json` 标记的房间目录会被清理（只读模式下跳过）；无索引但 `room.json` 有效的目录会被恢复；无效目录移入 `rooms/.orphan/`。
+- `rooms/.orphan/` 为隔离区，不会被自动删除；可在确认无用后人工清理。

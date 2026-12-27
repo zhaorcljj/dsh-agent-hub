@@ -1,8 +1,8 @@
 /*
- * DSH Agent Hub — M2 Web client.
+ * DSH Agent Hub — Web client.
  *
  * Registers a sidebar entry (`sidebar.panellist`) and the keyed `main` panel
- * ("agent-hub") and renders the full M2 group-chat UI: workspace chooser, room
+ * ("agent-hub") and renders the full group-chat UI: workspace chooser, room
  * list, message stream, composer, member management, settings, read-only
  * definitions, approvals, handoff and risk confirmations.
  *
@@ -19,6 +19,8 @@ window.__ModuleLoader__.load({
     const NS = 'agent-hub'
     const PANEL_ID = 'agent-hub'
     const API = '/agent-hub/api'
+    const PERMISSION_TIERS = ['follow', 'ask', 'full']
+    const DEFAULT_PERMISSION_TIER = PERMISSION_TIERS[0]
 
     // ---------- pure helpers ----------
 
@@ -41,6 +43,32 @@ window.__ModuleLoader__.load({
 
     function pathId(value) {
       return encodeURIComponent(String(value))
+    }
+
+    function positiveCount(value) {
+      const n = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN)
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+    }
+
+    function isWindowsPlatform() {
+      try {
+        if (typeof navigator === 'undefined') return false
+        const platform = typeof navigator.platform === 'string' ? navigator.platform : ''
+        const agent = typeof navigator.userAgent === 'string' ? navigator.userAgent : ''
+        return /^Win/i.test(platform) || /\bWindows\b/i.test(agent)
+      } catch {
+        return false
+      }
+    }
+
+    function shellQuote(value) {
+      const text = String(value)
+      if (isWindowsPlatform()) {
+        // Windows: PowerShell single-quoted literal (inner single quotes doubled).
+        return "'" + text.replace(/'/g, "''") + "'"
+      }
+      // POSIX sh single-quoted literal (inner single quotes closed, escaped, reopened).
+      return "'" + text.replace(/'/g, "'\\''") + "'"
     }
 
     function fmt(text, params) {
@@ -227,6 +255,16 @@ window.__ModuleLoader__.load({
         handoffsRecent: '交接记录',
         cleanupTitle: '人工清理项（插件不主动删除 worktree/分支）',
         cleanupHint: '请在对应仓库执行：',
+        cleanupHintPowerShell: '请在 PowerShell 中执行：',
+        cleanupStatus_created: '已创建',
+        cleanupStatus_failed: '失败',
+        cleanupStatus_left: '待清理',
+        cleanupStatus_cleaned: '已清理',
+        cleanupStatus_unknown: '未知状态',
+        cleanupTruncated: '仅显示最近 {shown} 条清理项，共 {total} 条；更早的条目已省略。',
+        cleanupTruncatedHidden: '仅显示最近 {shown} 条清理项，还有 {hidden} 条更早的条目未显示。',
+        cleanupTruncatedUnknownTotal: '仅显示最近 {shown} 条清理项，可能还有更早的条目被省略。',
+        cleanupTruncatedNotice: '注意：清理项列表已截断，可能还有更早的条目未显示。',
         presetRiskTitle: '确认 agent preset',
         presetRiskMessage: '目标会话将使用 agent preset：{preset}。确认继续？',
         presetUnknown: '无法确定目标会话的 agent preset，移交已中止',
@@ -284,6 +322,7 @@ window.__ModuleLoader__.load({
         turnState_done: '已完成',
         turnState_failed: '失败',
         turnState_cancelled: '已取消',
+        waitingOnOther: '其他轮次/处理中…',
         queueOrder: '排队中（等待 {waitingOn}，位置 {position}）',
         queuedTurns: '排队中的轮次',
         cancelQueued: '取消排队',
@@ -460,6 +499,16 @@ window.__ModuleLoader__.load({
         handoffsRecent: 'Handoffs',
         cleanupTitle: 'Manual cleanup (the plugin does not delete worktrees/branches)',
         cleanupHint: 'Run in the corresponding repository:',
+        cleanupHintPowerShell: 'Run in PowerShell:',
+        cleanupStatus_created: 'Created',
+        cleanupStatus_failed: 'Failed',
+        cleanupStatus_left: 'Pending cleanup',
+        cleanupStatus_cleaned: 'Cleaned',
+        cleanupStatus_unknown: 'Unknown',
+        cleanupTruncated: 'Showing only the latest {shown} cleanup entries of {total}; earlier entries are omitted.',
+        cleanupTruncatedHidden: 'Showing only the latest {shown} cleanup entries; {hidden} earlier entries are not shown.',
+        cleanupTruncatedUnknownTotal: 'Showing only the latest {shown} cleanup entries; earlier entries may be omitted.',
+        cleanupTruncatedNotice: 'Note: the cleanup entry list is truncated; earlier entries may not be shown.',
         presetRiskTitle: 'Confirm agent preset',
         presetRiskMessage: 'The target session will use agent preset: {preset}. Continue?',
         presetUnknown: 'Could not determine the target session agent preset; handoff aborted',
@@ -517,6 +566,7 @@ window.__ModuleLoader__.load({
         turnState_done: 'Done',
         turnState_failed: 'Failed',
         turnState_cancelled: 'Cancelled',
+        waitingOnOther: 'Another turn / in progress…',
         queueOrder: 'Queued (waiting {waitingOn}, position {position})',
         queuedTurns: 'Queued turns',
         cancelQueued: 'Cancel queued',
@@ -798,6 +848,13 @@ window.__ModuleLoader__.load({
       return t('tier_' + tier)
     }
 
+    function cleanupStatusText(t, status) {
+      if (!status) return ''
+      const key = 'cleanupStatus_' + status
+      const mapped = t(key)
+      return mapped && mapped !== key ? mapped : t('cleanupStatus_unknown')
+    }
+
     function MemberDialog(props) {
       const { dialog, t, onDone } = props
       const T = function (key, params) { return fmt(t(key), params) }
@@ -808,18 +865,18 @@ window.__ModuleLoader__.load({
       const def = definitions.find(function (item) { return item.id === definitionId }) || null
       const [name, setName] = useState(isEdit ? dialog.member.name : '')
       const [roleTag, setRoleTag] = useState(isEdit ? (dialog.member.roleTag || '') : '')
-      const [tier, setTier] = useState(isEdit ? dialog.member.permissionTier : (def && def.defaultTier ? def.defaultTier : 'follow'))
+      const [tier, setTier] = useState(isEdit ? dialog.member.permissionTier : (def && def.defaultTier ? def.defaultTier : DEFAULT_PERMISSION_TIER))
       const [modelId, setModelId] = useState(isEdit && dialog.member.model ? dialog.member.model.id : '')
       const [persona, setPersona] = useState(isEdit ? (dialog.member.personaOverride || '') : '')
 
       useEffect(function () {
         if (isEdit) return
         const next = definitions.find(function (item) { return item.id === definitionId }) || null
-        setTier(next && next.defaultTier ? next.defaultTier : 'follow')
+        setTier(next && next.defaultTier ? next.defaultTier : DEFAULT_PERMISSION_TIER)
         setModelId('')
       }, [definitionId])
 
-      const tiers = def && Array.isArray(def.supportedTiers) && def.supportedTiers.length > 0 ? def.supportedTiers : ['follow', 'ask', 'full']
+      const tiers = def && Array.isArray(def.supportedTiers) && def.supportedTiers.length > 0 ? def.supportedTiers : PERMISSION_TIERS
       const models = (def && Array.isArray(def.models) ? def.models : []).slice()
       if (isEdit && dialog.member.model && !models.some(function (item) { return item.id === dialog.member.model.id })) {
         models.push(dialog.member.model)
@@ -925,7 +982,7 @@ window.__ModuleLoader__.load({
             h('div', { style: { fontSize: 12, color: COLORS.secondary } },
               t('type') + ': ' + (def.type === 'acp' ? ('ACP' + (def.acp && def.acp.command ? ' · ' + def.acp.command : '')) : ('DSH · ' + (def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member')))),
             h('div', { style: { fontSize: 12, color: COLORS.secondary } },
-              t('supportedTiers') + ': ' + (def.supportedTiers || []).map(function (item) { return tierLabel(t, item) }).join(' / ') + ' · ' + t('defaultTier') + ': ' + tierLabel(t, def.defaultTier || 'follow')),
+              t('supportedTiers') + ': ' + (def.supportedTiers || []).map(function (item) { return tierLabel(t, item) }).join(' / ') + ' · ' + t('defaultTier') + ': ' + tierLabel(t, def.defaultTier || DEFAULT_PERMISSION_TIER)),
             Array.isArray(def.models) && def.models.length > 0
               ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, t('model') + ': ' + def.models.map(function (item) { return item.label || item.id }).join(' / ')) : null,
             def.type === 'acp' && def.acp && def.acp.authHint
@@ -1084,7 +1141,7 @@ window.__ModuleLoader__.load({
         : (preset || defaultPreset || null)
 
       // Clear the preset confirmation only when the effective preset inputs change;
-      // a routine targets refresh must not discard a confirmation the user just gave (L-095).
+      // a routine targets refresh must not discard a confirmation the user just gave.
       useEffect(function () {
         setConfirmedPreset(undefined)
       }, [mode, sessionId, preset, actualPreset])
@@ -1259,21 +1316,34 @@ window.__ModuleLoader__.load({
       }
       function waitingOnText(waitingOn) {
         if (!waitingOn) return '-'
-        if (typeof waitingOn === 'string') return waitingOn
-        if (typeof waitingOn === 'object') {
-          const rooms = boot && Array.isArray(boot.rooms) ? boot.rooms : []
-          const workspaces = boot && Array.isArray(boot.workspaces) ? boot.workspaces : []
-          if (waitingOn.roomId) {
-            const owner = rooms.find(function (item) { return item.id === waitingOn.roomId })
-            return (owner && owner.title) || waitingOn.roomId
-          }
-          if (waitingOn.lockKey) {
-            const workspace = workspaces.find(function (item) { return item.id === waitingOn.lockKey })
-            return (workspace && (workspace.title || workspace.name)) || waitingOn.lockKey
-          }
-          return waitingOn.turnId || waitingOn.memberId || '-'
+        const rooms = boot && Array.isArray(boot.rooms) ? boot.rooms : []
+        const workspaces = boot && Array.isArray(boot.workspaces) ? boot.workspaces : []
+        function roomTitle(id) {
+          const owner = rooms.find(function (item) { return item.id === id })
+          return owner && owner.title ? owner.title : ''
         }
-        return String(waitingOn)
+        function workspaceTitle(id) {
+          const workspace = workspaces.find(function (item) { return item.id === id })
+          const title = workspace && (workspace.title || workspace.name)
+          return title ? title : ''
+        }
+        function lockTitle(key) {
+          const direct = roomTitle(key) || workspaceTitle(key)
+          if (direct) return direct
+          if (typeof key === 'string' && key.indexOf('parallel:') === 0) return roomTitle(key.slice('parallel:'.length))
+          return ''
+        }
+        if (typeof waitingOn === 'string') {
+          return roomTitle(waitingOn) || workspaceTitle(waitingOn) || t('waitingOnOther')
+        }
+        if (typeof waitingOn === 'object') {
+          const fromRoom = waitingOn.roomId ? roomTitle(waitingOn.roomId) : ''
+          if (fromRoom) return fromRoom
+          const fromLock = waitingOn.lockKey ? lockTitle(waitingOn.lockKey) : ''
+          if (fromLock) return fromLock
+          return t('waitingOnOther')
+        }
+        return t('waitingOnOther')
       }
       function ask(spec) {
         return new Promise(function (resolve) {
@@ -1290,11 +1360,18 @@ window.__ModuleLoader__.load({
       const kick = useCallback(function () { setPollEpoch(function (n) { return n + 1 }) }, [])
       const refreshBoot = useCallback(function () { setBootEpoch(function (n) { return n + 1 }) }, [])
 
-      // clock for approval countdowns
+      // Only run the clock while an approval countdown is visible, so an
+      // idle page no longer re-renders HubPage every second. HubPage stays a
+      // single component (accepted: no state/logic duplication; splitting is
+      // deferred until a concrete maintainability problem appears).
+      const approvalList = view && Array.isArray(view.approvals) ? view.approvals : []
+      const hasPendingApproval = approvalList.some(function (item) { return item && item.status === 'pending' })
       useEffect(function () {
+        if (!hasPendingApproval) return
+        setNowMs(Date.now())
         const timer = setInterval(function () { setNowMs(Date.now()) }, 1000)
         return function () { clearInterval(timer) }
-      }, [])
+      }, [hasPendingApproval])
       useEffect(function () {
         return function () { clearTimeout(toastTimerRef.current) }
       }, [])
@@ -1351,7 +1428,7 @@ window.__ModuleLoader__.load({
       // room polling (1s visible / 5s hidden) with incremental sinceSeq
       useEffect(function () {
         if (!roomId) {
-          // Keep viewError so a 404 error banner survives clearing roomId (L-083).
+          // Keep viewError so a 404 error banner survives clearing roomId.
           setView(null); setPollError(false)
           return undefined
         }
@@ -1390,7 +1467,7 @@ window.__ModuleLoader__.load({
                 for (const item of incoming) byId.set(item.id, item)
                 const merged = Array.from(byId.values()).sort(function (a, b) { return a.seq - b.seq })
                 // An incremental fetch's hasMore describes newer messages, not older
-                // history; keep the history flag so "load earlier" cannot get stuck (L-082).
+                // history; keep the history flag so "load earlier" cannot get stuck.
                 return Object.assign({}, data, { messages: merged, hasMore: !!prev.hasMore })
               }
               const optimistic = prevMessages.filter(function (item) {
@@ -1462,7 +1539,7 @@ window.__ModuleLoader__.load({
       const readonly = view && view.readonly ? view.readonly : (room && room.readonly ? room.readonly : null)
       const canWrite = !!(room && !readonly && !bootLocked && view && view.workspaceState === 'ok')
       // Read-only rooms keep writes blocked, but deleting the room and disconnecting
-      // members stay allowed for every readonly reason (L-084; server allows both).
+      // Members stay allowed for every readonly reason (server allows both).
       const canManageRoom = !!(room && !bootLocked)
       const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
 
@@ -1539,18 +1616,39 @@ window.__ModuleLoader__.load({
         })
         return out
       }
+      function cleanupTruncation() {
+        const source = view && Array.isArray(view.cleanupEntries) ? view.cleanupEntries : null
+        if (!source) return null
+        const shown = source.filter(function (wt) { return wt && (wt.path || wt.branch) }).length
+        if (shown === 0) return null
+        const total = positiveCount(view.cleanupEntriesTotal)
+        const flagRaw = view.cleanupEntriesTruncated
+        const flagCount = positiveCount(flagRaw)
+        if (flagRaw !== true && flagCount === 0 && total <= shown) return null
+        return { shown: shown, total: total > shown ? total : 0, flagCount: flagCount }
+      }
+      function cleanupTruncationText() {
+        const info = cleanupTruncation()
+        if (!info) return ''
+        if (info.total) return T('cleanupTruncated', { shown: info.shown, total: info.total })
+        if (info.flagCount > 0 && info.flagCount !== info.shown) return T('cleanupTruncatedHidden', { shown: info.shown, hidden: info.flagCount })
+        return T('cleanupTruncatedUnknownTotal', { shown: info.shown })
+      }
       function cleanupCommandLines(entries) {
         const lines = []
         ;(entries || []).forEach(function (wt) {
-          if (wt && wt.path && wt.status !== 'cleaned') lines.push('git worktree remove --force ' + wt.path)
-          if (wt && wt.branch) lines.push('git branch -D ' + wt.branch)
+          if (wt && wt.path && wt.status !== 'cleaned') lines.push('git worktree remove --force -- ' + shellQuote(wt.path))
+          if (wt && wt.branch) lines.push('git branch -D -- ' + shellQuote(wt.branch))
         })
         return Array.from(new Set(lines))
       }
       function withCleanupCommands(message, entries) {
         const lines = cleanupCommandLines(entries)
         if (lines.length === 0) return message
-        return message + '\n\n' + t('confirmCleanupHeader') + '\n' + lines.join('\n')
+        const notes = [t('confirmCleanupHeader')]
+        if (isWindowsPlatform()) notes.push(t('cleanupHintPowerShell'))
+        if (cleanupTruncation()) notes.push(t('cleanupTruncatedNotice'))
+        return message + '\n\n' + notes.join('\n') + '\n' + lines.join('\n')
       }
       async function deleteRoomAction() {
         if (!room) return
@@ -2146,14 +2244,17 @@ window.__ModuleLoader__.load({
           })))
       }
       if (cleanupEntries.length > 0) {
+        const cleanupInfoText = cleanupTruncationText()
         messageNodes.push(h('div', { key: 'cleanup', style: STYLES.card },
           h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('cleanupTitle')),
-          h('div', { style: { fontSize: 11, color: COLORS.secondary, marginBottom: 4 } }, t('cleanupHint')),
+          cleanupInfoText ? h('div', { style: { fontSize: 11, color: COLORS.warn, marginBottom: 4 } }, cleanupInfoText) : null,
+          h('div', { style: { fontSize: 11, color: COLORS.secondary, marginBottom: 4 } }, t(isWindowsPlatform() ? 'cleanupHintPowerShell' : 'cleanupHint')),
           cleanupEntries.map(function (wt, index) {
             const member = members.find(function (m) { return m.id === wt.memberId })
             const lines = cleanupCommandLines([wt])
+            const statusText = cleanupStatusText(t, wt.status)
             return h('div', { key: (wt.path || wt.branch || 'wt') + ':' + index, style: { fontSize: 12, color: COLORS.secondary, whiteSpace: 'pre-wrap', marginTop: 2 } },
-              (member ? member.name : wt.memberId || '') + (wt.status ? ' · ' + wt.status : '') + (lines.length ? '\n' + lines.join('\n') : ''))
+              (member ? member.name : wt.memberId || '') + (statusText ? ' · ' + statusText : '') + (lines.length ? '\n' + lines.join('\n') : ''))
           })))
       }
       // approvals: pending + recent decided
