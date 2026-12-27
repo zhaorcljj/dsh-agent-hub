@@ -23,7 +23,7 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 - 工作区级群聊房间：一个工作区可以有多个房间，房间不隶属任何会话
 - 成员：DSH 内置成员 + 外部 ACP 成员（Kimi Code、Qoder CN），支持同类型多实例；成员模型可选（视 DSH 内置成员或 ACP agent 自身能力）
-- 每个成员独立的权限档：「跟随自身」/「请求批准」/「完全访问」（对应 `follow` / `ask` / `full`；具体行为因成员类型而异，见「安全须知」）
+- 每个成员独立的权限档：「跟随」/「询问」/「完全」（对应 `follow` / `ask` / `full`，与客户端 UI 标签一致；具体行为因成员类型而异，见「安全须知」）
 - 执行模式：serial（默认，工作区级锁）/ parallel（每个执行成员独立 worktree；worktree 名与分支名统一为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；队列中的轮次显示等待原因（`waitingOn`）与位置（`position`），可取消排队
 - 结论 handoff 到已有/新建会话（目标仅限同一工作区、未归档、非 subagent/side 的会话）：只向目标会话追加一条 user 消息，不自动分派/接力/team 执行
 - 人格与记忆：全局模板复用，记忆/家目录按工作区或房间保存
@@ -108,7 +108,7 @@ Desktop（Linux；**未验证，发布门禁**，不要当作已支持）：先�
 
 - **patch 整段替换该行的 `config`**（不做字段合并）：覆盖时请写全想保留的字段，未写出的字段回到默认值。空文件或仅含注释的 `cordis.patch.yml` 会导致 DSH 启动失败，禁用该层请写 `[]`（DSH 自身行为）。
 - 未知配置键被忽略（向前兼容）；已声明键严格类型/范围校验失败即 fail-closed（启动失败并告警）。
-- **单实例 lockfile**：`dataDir` 下的 `hub.lock` 记录 `{pid, starttime, bootId}` 占锁信息；同一数据目录已有活跃 DSH 实例时，第二个实例不崩溃、不影响第一个实例：`bootstrap` 返回 `locked:true` 与占锁信息（PID/启动时间/数据目录），UI 显示冲突页与指引（关闭另一实例后重启，或为 Web/Desktop 分叉数据目录），写路由返回 `LOCKED`（HTTP 409）。为 Web/Desktop 分叉数据目录时，可用 `Config.dataDir`，或在各自进程环境中设置不同的 `DSH_HOME`（Desktop 不继承登录 shell 的 `DSH_*`，需在其自身进程环境设置）。
+- **单实例 lockfile**：`dataDir` 下的 `hub.lock` 记录 `{pid, starttime, bootId}` 占锁信息（文件内另有内部校验字段 `token`，不对外暴露）；同一数据目录已有活跃 DSH 实例时，第二个实例不崩溃、不影响第一个实例：`bootstrap` 返回 `locked:true` 与占锁信息（PID/启动时间/数据目录），UI 显示冲突页与指引（关闭另一实例后重启，或为 Web/Desktop 分叉数据目录），写路由返回 `LOCKED`（HTTP 409）。为 Web/Desktop 分叉数据目录时，可用 `Config.dataDir`，或在各自进程环境中设置不同的 `DSH_HOME`（Desktop 不继承登录 shell 的 `DSH_*`，需在其自身进程环境设置）。
 - **配置卫生提示**（详见「安全须知」）：
   - `definitions.json` 和 `cordis.patch.yml` 都是**明文保存**的本地文件，不要写入密钥/token/密码；`cordis.patch.yml` 的 5 个字段本身不承载凭据，请勿添加自定义敏感字段。
   - 定义里的 `authHint`（登录提示）会在 owner 认证后的 UI/API 中展示，只写“请在终端登录”这类提示，不要写 token/凭据；它同时明文保存在 `definitions.json`。
@@ -171,7 +171,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 ## 安全须知
 
-- 权限三档中文为「跟随自身」「请求批准」「完全访问」（对应 `follow`/`ask`/`full`），具体行为因成员类型而异：
+- 权限三档中文为「跟随」「询问」「完全」（对应 `follow`/`ask`/`full`，与客户端 UI 标签一致），具体行为因成员类型而异：
   - DSH `follow`：不调用 `permissionPresets.set`，每轮只读显示实际 preset（`current(session)`）；`follow` 只要求能读到实际 preset，不因自定义/更宽 preset 拒绝。**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
   - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，不写死预设名）。
   - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。
@@ -194,7 +194,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - DSH 成员会话日志：`$DSH_HOME/sessions`（隐藏的成员会话）；外部 CLI 会话/配置：各 CLI 的 `$HOME` 目录。
 - 成员家目录：`dataDir/homes/` 下，按 `homeScope`（工作区级/房间级）保存。
 - `parallel` worktree：`<checkout root>/.agents/worktrees/agent-hub/<roomId>/<memberId>-<turnSeq>`（名称与分支名均为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；轮次记录 `turns` 中保存 `worktrees` 清单（`memberId`/`runtime`/`path`/`branch`/`base`/`status`）。插件不主动删除 worktree/分支；DSH 成员的隐藏会话被归档时，宿主 worktree 服务默认回收其创建的干净且未被引用的 worktree（脏的保留），分支不自动删除；ACP worktree 失败/取消时由 Host 清理，其余（失败/取消/重启遗留、删除房间/工作区时）启动时重算并列人工清理项，不自动删除；受控清理归 v1.1。
-- **破坏性操作的轻量确认**：删除房间、移除成员、断开成员前弹出轻量确认并列出后果清单（将删除/将保留/不可恢复；不提供「不再提示」开关）；不级联删除 DSH 工作区、会话、worktree、分支（只列出人工清理项；清理命令模板：`git worktree remove --force <path>`、`git branch -D <branch>`，需人工确认后执行）。
+- **破坏性操作的轻量确认**：删除房间、移除成员、断开成员前弹出轻量确认并列出后果清单（将删除/将保留/不可恢复；不提供「不再提示」开关）；不级联删除 DSH 工作区、会话、worktree、分支（只列出人工清理项；清理命令模板：`git worktree remove --force -- <path>`、`git branch -D -- <branch>`，需人工确认后执行）。
   - 删除房间：删除房间数据与房间级家目录，归档成员会话，房间内 pending 审批随房间删除；工作区级家目录保留；worktree/分支不自动删除（列人工清理项）。
   - 移除成员：删除成员记录、归档成员会话（DSH UI 隐藏）、退出 ACP 进程；家目录按 `homeScope` 保留（v1 不自动删家目录，仅提示手动）；外部 CLI 数据不动。
   - 断开成员：仅断开会话/进程（DSH 成员保留会话，ACP 进程退出并显示 `offline`），不删除成员数据、家目录与会话。
@@ -228,12 +228,12 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 删除房间 | 终止 ACP 进程；房间数据与临时会话 record 清理 | 成员记录删除、隐藏会话归档 | 取消未完成轮次并等待 `runTurn/worktree exit` | 随房间删除 | 不自动删，列人工清理项 | 房间级订阅清理 |
 | 移除成员 | 终止该成员 ACP 进程 | 成员记录删除、隐藏会话归档 | 取消该成员未完成轮次并等待 `runTurn/worktree exit` | 该成员 pending 审批置 `cancelled` | 不自动删，列人工清理项 | 该成员监听清理 |
 | 断开成员 | 终止该成员 ACP 进程，状态 `offline`，下次重建 | 置 `idle`、保留隐藏会话，下次 resume | 取消并等待 `runTurn/worktree exit` | 该成员 pending 审批置 `cancelled` | 不自动删 | 该成员监听清理 |
-| 禁用插件 | 停 ACP（含临时会话 record 清理，见 lifecycle） | 状态复位/保留 | 插件 disposer 调 `runtime.close()`；**不 await running 轮次**（已知限制） | pending 置 expired/清理 | 不显式 exit DSH worktree（仅 `runDshStep` finally 的 exit；遗留置 left，已知限制） | 全部停止 |
+| 禁用插件 | 停 ACP（含临时会话 record 清理，见 lifecycle） | 状态复位/保留 | 插件 disposer 调 `runtime.close()`：取消 running 轮次并等待最多 15 秒（`releaseWaitMs` 默认 15000，超时告警后继续释放）；未完成轮次下次启动置 `failed` | 内存 pending 审批置 `cancelled` 并落盘为 `cancelled`（遗留 pending 下次启动置 `expired`） | 不显式 exit DSH worktree（仅 `runMemberStep` finally 的 exit；遗留置 left，已知限制） | 全部停止 |
 | 卸载插件 | 同上（先禁用/停插件再移除包） | 同上 | 同上 | 同上 | 同上 | 全部停止 |
-| 宿主重启（正常） | 正常退出走 dispose（同「禁用」）终止 ACP 并释放 `hub.lock`；启动时若有遗留则对账告警、不自动 kill | handle dispose、隐藏会话保留；启动复位（DSH→`idle`、ACP→`offline`） | 启动对账：未完成轮次置 `failed`（重启中断） | pending 置 `expired` | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
+| 宿主重启（正常） | 正常退出走 dispose（同「禁用」）终止 ACP 并释放 `hub.lock`；启动时若有遗留则对账告警、不自动 kill | handle dispose、隐藏会话保留；启动复位（DSH→`idle`、ACP→`offline`） | 启动对账：未完成轮次置 `failed`（重启中断） | 正常退出走 close 时 pending 落盘为 `cancelled`（`decidedBy: cancel`）；仅未走 close 的遗留 pending 启动时置 `expired`（`decidedBy: system`） | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
 | 宿主重启（崩溃 `kill -9`） | 不执行 dispose，ACP 子进程可能残留为孤儿；`hub.lock` 残留自动回收；启动对账只告警、不自动 kill | 启动复位（DSH→`idle`、ACP→`offline`），下次发言按会话 resume | 启动对账：`queued`/`running` → `failed`（重启中断） | pending 置 `expired` | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
 
-> 摘要中「禁用插件」行的 `runtime.close()` 不 await running 轮次、不显式 exit DSH worktree 是已知限制（见 docs/lifecycle.md「已知限制」一节）；与 M5 删除/移除/断开共用同一 lifecycle（`deleteRoom`/`removeMember`/`disconnectMember`/`close`）。如果宿主在 close 期间仍有在跑轮次，需按 lifecycle 文档中的步骤人工确认/清理。
+> 摘要中「禁用插件」行的 `runtime.close()` 会取消 running 轮次并等待最多 15 秒（`releaseWaitMs` 默认 15000，超时告警后继续释放），pending 审批落盘为 `cancelled`，但不显式 exit DSH worktree（见 docs/lifecycle.md「已知限制」一节）；与 M5 删除/移除/断开共用同一 lifecycle（`deleteRoom`/`removeMember`/`disconnectMember`/`close`）。如果宿主在 close 期间仍有在跑轮次，需按 lifecycle 文档中的步骤人工确认/清理。
 
 ## 卸载步骤（要点）
 
@@ -243,7 +243,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 2. 在 DSH 插件页移除插件，或执行：`dsh plugin --profile web remove dsh-plugin-agent-hub`（Desktop 先完全退出并用 Desktop 内置 `dsh` 执行 `--profile desktop`）。移除后重启生效。
 3. 手工检查并移除 profile `cordis.patch.yml` 中残留的 `dsh-plugin-agent-hub` 条目（`dsh plugin remove` 不会删手工添加的 patch 条目）。残留条目在启动时被静默忽略（插件路由 404），以 DSH 实际行为为准。
 4. **卸载不会自动删除数据**：`$DSH_HOME/data/agent-hub`（或 `Config.dataDir`）、`$DSH_HOME/storages/workspace.json`、DSH 工作区与会话、worktree/分支、家目录均保留。
-5. 如确认清空：先备份（[docs/backup-restore.md](docs/backup-restore.md)）→ 手动删除 `$DSH_HOME/data/agent-hub`（不可恢复，`definitions.json` 一并删除）→ 按需人工清理 worktree/分支（`git worktree remove --force <path>`、`git branch -D <branch>`）与工作区级家目录；外部 CLI 会话/配置/登录由各 CLI 自行清理。**不要随意删除 `$DSH_HOME/storages/workspace.json`**（DSH 工作区数据）。
+5. 如确认清空：先备份（[docs/backup-restore.md](docs/backup-restore.md)）→ 手动删除 `$DSH_HOME/data/agent-hub`（不可恢复，`definitions.json` 一并删除）→ 按需人工清理 worktree/分支（`git worktree remove --force -- <path>`、`git branch -D -- <branch>`）与工作区级家目录；外部 CLI 会话/配置/登录由各 CLI 自行清理。**不要随意删除 `$DSH_HOME/storages/workspace.json`**（DSH 工作区数据）。
 6. 确认残余：检查 DSH 插件页无该插件、侧栏无「群聊」、`cordis.patch.yml` 无残留条目。
 
 ## 日志与排障
@@ -264,7 +264,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 房间只读（`stale` / `missing-dir` / `deleted`），写路由 410 | 工作区被删除或工作区目录缺失 | `missing-dir`：恢复目录后重检解除只读（同一 `workspaceId`）；`deleted`：v1 不支持重绑/重建（重建会得到新 `workspaceId`），历史可查看/删除房间 |
 | 轮次失败/超时 | 成员失败、超时（默认 10 分钟）或取消 | 查看轮次状态、成员 `lastError` 与 `logs/<memberId>.log`；人工重发/重试（v1 不自动重放） |
 | 轮次停在 `queued` | 等待工作区锁或房间前序轮次 | 查看等待原因（`waitingOn`）与位置（`position`）；可取消排队；`stop` 对 queued 生效 |
-| 出现 worktree/分支遗留 | parallel 失败/取消/重启或删除房间后 | 查看轮次 `worktrees` 与「人工清理项（插件不主动删除 worktree/分支）」清单（启动时重算）；按清单人工执行 `git worktree remove --force -- <path>` / `git branch -D <branch>`；v1 不自动删 |
+| 出现 worktree/分支遗留 | parallel 失败/取消/重启或删除房间后 | 查看轮次 `worktrees` 与「人工清理项（插件不主动删除 worktree/分支）」清单（启动时重算）；按清单人工执行 `git worktree remove --force -- <path>` / `git branch -D -- <branch>`；v1 不自动删 |
 | 启动时出现遗留进程/worktree 告警 | 上次非正常退出（如 kill -9） | 查看启动对账告警与清理清单，人工处理；v1 不自动 kill（最小对账仅 Linux） |
 | 写操作报磁盘不可写（507） | 磁盘满、权限不足 | 修复磁盘/权限（目录 0700、文件 0600）后重试 |
 
@@ -300,9 +300,9 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **未验证项/发布门禁**（截至 2026-12-27）：M0-1–14 主干项已在本机独立 `DSH_HOME` 的 spike profile（非 web profile）验证；**M0-15 Desktop 未验证（v1 发布门禁）**；**M0-16 移除对照未做（按未验证处理，v1 不补测）**；`kill -9` 后 ACP 存活/启动对账为 M0 补测项；Kimi 未登录流程已由 M4 阶段 02 真实 Kimi 验证覆盖；升级/迁移验证 1–2 人日计入 M7。发布前需完成发布元数据（当前 `package.json` 缺 `files`/`repository`/`homepage` 等，M7 补齐）、`npm pack --dry-run`、本地 `file:` 安装/升级/回滚冒烟（v1 发布门禁）。
 - 入口是侧栏一级「群聊」+ 主区独立面板，不挂进左侧工作区树。
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需启用 worktree 服务（可选 forge-bundle），未启用时拒绝并提示（不自动改宿主 profile）；不依赖 bundle 的 DSH 并行兜底归 v1.1。
-- ACP 成员的「跟随自身」与「请求批准」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
+- ACP 成员的「跟随」与「询问」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
 - **讨论轮 v1 不禁写工具**：仅提示成员优先只读并记录限制，成员排序/确认弹窗/讨论轮工具禁用归 v1.1。
-- DSH 成员「跟随自身」不改会话 preset，成员设置显示会话当前实际 preset 及实际生效的审批模式（实际为 `approval: never` 时标注「无审批」）；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
+- DSH 成员「跟随」不改会话 preset，成员设置显示会话当前实际 preset 及实际生效的审批模式（实际为 `approval: never` 时标注「无审批」）；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
 - 5 分钟审批超时 / 10 分钟轮次超时由 Hub 自己计时（可配）；审批超时/拒绝、轮次取消或失败均如实呈现，不伪造结论。
 - DSH sandbox 只限制写、不限制读；ACP 成员不受 DSH sandbox 限制并继承 `process.env`（详见「安全须知」）。
 - 成员家目录由用户/宿主维护；v1 不提供面板内读写（成员设置显示/复制路径，手动编辑文件，下一轮生效，规划见 v1.1）；成员不直接写只是约定，沙箱无法强制（详见「安全须知」）。
@@ -314,7 +314,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **definitions**：v1 不提供 definitions 写 API/确认 API；文档式管理，停机编辑后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe 与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复后重启恢复；基线缺失（非首次启动）或损坏 fail-closed。
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
-- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，**不 await 正在 running 的轮次**，也不显式 exit DSH 成员 worktree（仅 `runDshStep` finally 的 exit；遗留置 `left`）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（最小对账仅 Linux）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
+- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，会取消 running 轮次并等待最多 15 秒（`releaseWaitMs` 默认 15000，超时告警后继续释放），pending 审批落盘为 `cancelled`；不显式 exit DSH 成员 worktree（仅 `runMemberStep` finally 的 exit；遗留置 `left`）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（最小对账仅 Linux）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
 - 数据目录单实例（lockfile，冲突 `LOCKED` 409，不自动强杀）、无加密、无自动备份；删除不可恢复。
 - 进程被强杀（如 `kill -9`）后 `hub.lock` 可能残留，下次启动按陈旧锁自动回收并给出启动告警；正常停止/退出会释放锁。
 - v1 不做 `follow` 自动纠正、完整 Config UI/API/热更新、definitions 逐定义 hash 与显式确认 API、风险确认撤回/历史、备份脚本/自动备份、完整 handoff 选择器与已归档目标草稿、日志查看面板/重启向导、成员排序/确认弹窗/讨论轮工具禁用、DSH 并行 worktree 不依赖可选 bundle 的兜底（v1.1）；v1 不做定时触发、自动多轮、自动接力、DAG 编排、审批门、独立审计存储/导出（v2 或更后）。

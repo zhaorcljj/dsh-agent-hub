@@ -65,8 +65,8 @@
 - **worktree 遗留**：人工确认后执行：
   ```bash
   git worktree list
-  git worktree remove --force <path>
-  git branch -D agent-hub/<roomId>/<memberId>-<turnSeq>
+  git worktree remove --force -- <path>
+  git branch -D -- agent-hub/<roomId>/<memberId>-<turnSeq>
   ```
   （路径默认位于 `<checkout root>/.agents/worktrees`，名称与分支名均为 `agent-hub/<roomId>/<memberId>-<turnSeq>`。）
 

@@ -32,7 +32,7 @@
 
 | 术语 | 英文 / 标识 | 含义 |
 | --- | --- | --- |
-| 权限三档 | `follow` / `ask` / `full` | 每个成员独立的权限档，中文为「跟随自身」「请求批准」「完全访问」。具体行为因成员类型（DSH / ACP）而异，详见 README「安全须知」。 |
+| 权限三档 | `follow` / `ask` / `full` | 每个成员独立的权限档，中文为「跟随」「询问」「完全」（与客户端 UI 标签一致）。具体行为因成员类型（DSH / ACP）而异，详见 README「安全须知」。 |
 | 权限请求 / 审批 | Approval | 成员请求执行需要审批的操作时生成的待决项，存于房间的 `approvals.json`。状态：`pending` / `allowed` / `rejected` / `cancelled` / `expired` / `unavailable`。审批等待默认 5 分钟（`approvalTimeoutMs`），超时按 fail-closed 处理。 |
 | 风险确认 | `riskConfirmations` | 房间级确认状态：`{ acp: definitionId[], parallel: boolean }`。首次启用某个 ACP 定义或首次切到 `parallel` 前需确认；通过 `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改。缓存于房间数据，切回 `serial` 会清 `parallel` 确认。 |
 | 审批防自动放行 | fail-closed | 超时、不可用、无 `allow_once` 等情况一律拒绝/取消，不自动允许。ACP `full` 档仅选 `allow_once` 并传 CLI 完全权限参数；DSH `full` 档使用 `approval: never`（需审批的操作自动拒绝）。 |
@@ -54,7 +54,7 @@
 | 完整性暂停 | `DEFINITIONS_UNCONFIRMED` | 运行中 `definitions.json` 变化，或基线/定义损坏时为 fail-closed：UI 告警并暂停自动/手动 probe 与 ACP spawn（已有进程不立即终止），修复后重启恢复。详见 `GET /agent-hub/api/definitions` 的 `integrity.status`（`ok` / `changed` / `unconfirmed` / `corrupt` / `first-load`）。 |
 | 临时 ACP / 临时会话 record | `temporaryAcpRecords` | 成员主 ACP 记录无法复用（如会话/模式不匹配）时启动的独立 ACP 会话记录，保存在房间数据中（最多保留 64 条）。随插件关闭、成员断开/移除、房间删除一并终止并从房间记录移除。 |
 | 数据目录 | `dataDir` | 插件数据根目录，默认 `$DSH_HOME/data/agent-hub`（未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`）；可用 Config `dataDir` 覆盖。含 `definitions.json`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json` 等。 |
-| 单实例锁 | `hub.lock` | 位于数据目录的排他锁文件，记录 `{pid, starttime, bootId}`。同一数据目录只支持一个 DSH 实例；冲突时 `bootstrap` 返回 `locked: true` 与占锁信息，写路由返回 409 `LOCKED`，不自动强杀。正常退出释放；强杀后残留于下次启动被回收并告警。 |
+| 单实例锁 | `hub.lock` | 位于数据目录的排他锁文件，记录 `{pid, starttime, bootId}` 与内部校验字段 `token`（不对外暴露）。同一数据目录只支持一个 DSH 实例；冲突时 `bootstrap` 返回 `locked: true` 与占锁信息，写路由返回 409 `LOCKED`，不自动强杀。正常退出释放；强杀后残留于下次启动被回收并告警。 |
 | 启动对账 | startup reconciliation | 插件启动时对上次未完成数据的修复：pending 审批置 `expired`、未完成轮次置 `failed`（「重启中断」）、`created` 状态 worktree 置 `left` 并告警、成员状态复位、遗留 ACP 进程只告警不自动 kill。结果通过 `bootstrap.startupWarnings` 展示。 |
 | 工作区状态 | `workspaceState` | 房间对所属工作区可用性的判断：`ok`、`missing-dir`（工作区目录缺失）、`deleted`（工作区已删除）。后两者房间只读（`stale`），写路由返回 410；`missing-dir` 在目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）。 |
 | 断开 / 移除 / 删除 | disconnect / remove / delete | 三个破坏性层级：**断开**只释放进程/会话（DSH 保留会话可 resume，ACP 下次从房间历史重建）；**移除**从房间移除成员并归档 DSH 隐藏会话；**删除**删除整个房间及其数据。各层级影响详见 [生命周期矩阵](lifecycle.md)。 |
