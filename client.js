@@ -199,7 +199,7 @@ window.__ModuleLoader__.load({
         confirmDisconnectMember: '确认断开成员「{name}」？',
         confirmDisconnectMemberBody: '断开后会取消该成员正在执行和排队的轮次，并等待 runTurn/worktree exit 后释放句柄/进程：DSH 成员置为空闲（idle，保留隐藏会话，下次 resume 继续）；ACP 成员置为 offline（下次重建）。不删除 DSH 工作区/普通会话/worktree/分支，也不删除历史会话记录。',
         confirmDeleteRoom: '确认删除群聊「{title}」？',
-        confirmDeleteRoomBody: '删除会先取消该群聊未完成和排队的轮次并等待 runTurn/worktree exit，再终止 ACP 进程、归档 DSH 成员隐藏会话，并移除该群聊及其消息、成员、轮次、审批、交接历史与房间级家目录（homeScope=room）；工作区级家目录、DSH 工作区/普通会话/worktree/分支保留，不级联删除。此操作不可恢复。',
+        confirmDeleteRoomBody: '删除会先阻塞新轮次并取消该群聊未完成的轮次（等待退出上限 15 秒），随后在删除流程中取消剩余排队轮次、终止 ACP 进程、归档 DSH 成员隐藏会话，并移除该群聊及其消息、成员、轮次、审批、交接历史与房间级家目录（homeScope=room）；工作区级家目录、DSH 工作区/普通会话/worktree/分支保留，不级联删除。此操作不可恢复。',
         confirmCleanupHeader: '人工清理项（插件不主动删除 worktree/分支）：',
         renameRoom: '重命名群聊',
         deleteRoom: '删除群聊',
@@ -443,7 +443,7 @@ window.__ModuleLoader__.load({
         confirmDisconnectMember: 'Disconnect member "{name}"?',
         confirmDisconnectMemberBody: 'Disconnecting cancels the member running and queued turns and waits for runTurn/worktree exit before releasing its handle/process: a DSH member becomes idle (the hidden session is kept and resumes next time); an ACP member becomes offline and is recreated next time. DSH workspaces, normal sessions, worktrees and branches are not deleted, nor are historical sessions removed.',
         confirmDeleteRoom: 'Delete room "{title}"?',
-        confirmDeleteRoomBody: 'Deleting cancels unfinished and queued turns and waits for runTurn/worktree exit, stops ACP processes, archives DSH member hidden sessions, and removes the room with its messages, members, turns, approvals, handoff history and room-scoped home (homeScope=room). Workspace-scoped homes, DSH workspaces, normal sessions, worktrees and branches are kept and not cascade-deleted. This cannot be undone.',
+        confirmDeleteRoomBody: 'Deleting first blocks new turns and cancels unfinished turns, waiting for them to exit (up to 15s); it then cancels remaining queued turns, stops ACP processes, archives DSH member hidden sessions, and removes the room with its messages, members, turns, approvals, handoff history and room-scoped home (homeScope=room). Workspace-scoped homes, DSH workspaces, normal sessions, worktrees and branches are kept and not cascade-deleted. This cannot be undone.',
         confirmCleanupHeader: 'Manual cleanup (the plugin does not delete worktrees/branches):',
         renameRoom: 'Rename room',
         deleteRoom: 'Delete room',
@@ -1631,14 +1631,14 @@ window.__ModuleLoader__.load({
         const info = cleanupTruncation()
         if (!info) return ''
         if (info.total) return T('cleanupTruncated', { shown: info.shown, total: info.total })
-        if (info.flagCount > 0 && info.flagCount !== info.shown) return T('cleanupTruncatedHidden', { shown: info.shown, hidden: info.flagCount })
+        if (info.flagCount > 0) return T('cleanupTruncatedHidden', { shown: info.shown, hidden: info.flagCount })
         return T('cleanupTruncatedUnknownTotal', { shown: info.shown })
       }
       function cleanupCommandLines(entries) {
         const lines = []
         ;(entries || []).forEach(function (wt) {
           if (wt && wt.path && wt.status !== 'cleaned') lines.push('git worktree remove --force -- ' + shellQuote(wt.path))
-          if (wt && wt.branch) lines.push('git branch -D -- ' + shellQuote(wt.branch))
+          if (wt && wt.branch && wt.status !== 'cleaned') lines.push('git branch -D -- ' + shellQuote(wt.branch))
         })
         return Array.from(new Set(lines))
       }

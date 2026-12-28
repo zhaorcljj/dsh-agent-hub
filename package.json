@@ -1,12 +1,30 @@
 {
   "name": "dsh-plugin-agent-hub",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "type": "module",
   "description": "Project-scoped multi-agent collaboration plugin for DeepSeek Harness; group chat is the v1 entry view.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhaorcljj/dsh-agent-hub.git"
+  },
+  "homepage": "https://github.com/zhaorcljj/dsh-agent-hub",
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "locale/*.json",
+    "icon.svg",
+    "docs",
+    "README.md",
+    "LICENSE"
+  ],
   "exports": {
     ".": "./index.js",
-    "./client": "./client.js"
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "dsh": {
     "bundle": {
