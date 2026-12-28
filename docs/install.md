@@ -2,7 +2,7 @@
 
 本文档给出 `dsh-plugin-agent-hub` 的安装、启用与首次使用分步流程。每一步都写明操作与**验证点**。
 
-> 状态说明：Linux + DSH Web 是 v1 的支持目标平台；Linux Desktop 使用独立的 `desktop` profile 且 **M0-15 Desktop 验证未完成（v1 发布门禁）**，验证通过前不宣称支持 Desktop；macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
+> 状态说明：Linux + DSH Web 是 v1 的支持目标平台；Linux Desktop 使用独立的 `desktop` profile，**M0-15 Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
 >
 > 截图占位：本文档预留 4 个截图位置（见各步骤的「截图占位」），发布时由维护者在本机 DSH Web 上补拍后替换占位说明；**本文档不放虚构的图片路径**。
 
@@ -31,7 +31,7 @@
    ```bash
    dsh plugin --profile web add dsh-plugin-agent-hub
    ```
-   > 当前仓库 `version` 为 `0.0.1`，未发布前请使用 `file:<目录>` 形式。
+   > 当前仓库 `version` 为 `1.0.0`，未发布前请使用 `file:<目录>` 形式。
 2. 验证安装：在 profile 目录能查到该依赖（`dsh plugin` 透传 pnpm 参数）：
    ```bash
    dsh plugin --profile web why dsh-plugin-agent-hub
@@ -53,7 +53,7 @@ DSH 以 bundle 形式安装插件，也可以用插件管理能力安装本地�
 
 > 也可以通过 DSH 的 bundle/本地插件安装入口安装同一目录（与命令行安装等价），安装一次即可。不要手工改 profile 的 `package.json` / `cordis.patch.yml` 来模拟安装——`cordis.patch.yml` 只用于 Config 覆盖与自定义扩展。
 
-### Desktop（Linux；**未验证，v1 发布门禁**）
+### Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**）
 
 Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `DSH_*` 环境变量：
 
@@ -82,7 +82,7 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 
 ```
 [选择工作区] → [新建群聊] → [添加成员] → [首次 ACP/parallel 风险确认]
-      → [发送消息讨论 / @成员] → [执行（选目标与模式）]
+      → [发送消息讨论 / @成员] → [执行（选目标与模式；「发送」=讨论（固定串行），「执行」=按设置模式运行）
       → [审批（如需）] → [移交到会话] → [目标会话收到一条 user 消息]
 ```
 
@@ -91,7 +91,7 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 3. 点「新建群聊」为工作区创建房间；一个工作区可建多个房间。
 4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。
 5. **首次启用某个 ACP 定义或首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], parallel: boolean }`，通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
-6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。
+6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。**「发送」发送的是讨论消息（固定串行，不开启并行 worktree 执行）；「执行」才按房间的串行/并行设置运行任务轮次。**
 7. 需要成员动手时点「执行」并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。
 8. 讨论出结论后进入「移交」：选择/填写标题与正文（v1 不自动生成结论草稿）→ 选择目标（同一工作区未归档会话或新建）→ 确认目标会话的实际 agent preset（与展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→「发起移交」→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档。
 
@@ -99,6 +99,6 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 
 ## 五、升级与回滚
 
-- 升级：在 DSH 插件页更新插件，或按 DSH 插件管理流程重新安装新版本（M7 实测前，具体升级命令以 DSH 插件管理文档/发布说明为准）；Desktop 先完全退出再用 Desktop 内置的 `dsh` 对 `desktop` profile 执行。
+- 升级：在 DSH 插件页更新插件，或按 DSH 插件管理流程重新安装新版本（M7 阶段 01 已做本地 `file:` 安装的 1.0.0→1.0.1 升级与回滚 1.0.0 冒烟；正式发布渠道以 DSH 插件管理文档/发布说明为准）；Desktop 先完全退出再用 Desktop 内置的 `dsh` 对 `desktop` profile 执行。
 - 升级前按 [备份与恢复](backup-restore.md) 备份 dataDir 与 `$DSH_HOME/storages/workspace.json`。
-- v1 不做数据 schema 自动迁移；升级/回滚验证归 M7。升级后检查插件页启用状态、数据目录 `version.json` 兼容性提示与工作区/房间状态。
+- v1 不做数据 schema 自动迁移；本地 `file:` 安装的升级/回滚/卸载/重装冒烟已在 M7 阶段 01 完成。升级后检查插件页启用状态、数据目录 `version.json` 兼容性提示与工作区/房间状态。

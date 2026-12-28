@@ -41,7 +41,7 @@
   dsh plugin --profile web remove dsh-plugin-agent-hub
   ```
   或在 DSH 插件页移除。
-- **Desktop profile（Linux Desktop 未验证，是 v1 发布门禁）**：
+- **Desktop profile（Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持）**：
   1. 先在应用菜单/托盘**完全退出** DeepSeek Harness Desktop（关窗只是隐藏）；
   2. 使用 Desktop 内置的 `dsh` 命令（npm 安装的 `dsh` 不能管理 `desktop` profile）：
      ```bash
@@ -52,7 +52,7 @@
 
 ### 步骤 4：清理 `cordis.patch.yml` 残留
 
-- `dsh plugin remove` 会清理 profile 的依赖与 bundles（Web profile 经 DSH CLI 自动对账；Desktop 未验证），但**不会删除手工添加**到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 的 `dsh-plugin-agent-hub` 条目。
+- `dsh plugin remove` 会清理 profile 的依赖与 bundles（Web profile 经 DSH CLI 自动对账；Desktop 的 add/remove 已在自构建 AppImage 实测），但**不会删除手工添加**到 `$DSH_HOME/profiles/<profile>/cordis.patch.yml` 的 `dsh-plugin-agent-hub` 条目。
 - 残留条目在启动时被忽略（插件不加载、路由 404）。彻底卸载请手工从该文件移除对应条目。
 - 注意 DSH 自身行为：`cordis.patch.yml` 不能是空文件或仅注释（会导致 DSH 启动失败）；禁用该层请写 `[]`。
 - 重启 DSH。
@@ -92,6 +92,6 @@ rm -rf "${DSH_HOME:-$HOME/.dsh}/data/agent-hub"
 
 ## 三、重装须知
 
-- 未删除 `dataDir` 时重装：房间、成员、家目录、定义与日志保留（`definitions.json` 需与重启后的代码版本兼容；v1 不做 schema 自动迁移，升级/回滚验证归 M7）。
+- 未删除 `dataDir` 时重装：房间、成员、家目录、定义与日志保留（`definitions.json` 需与重启后的代码版本兼容；v1 不做 schema 自动迁移；本地升级/回滚/卸载/重装冒烟已在 M7 阶段 01 完成）。
 - 插件正常停止会释放数据目录下的 `hub.lock`；异常退出残留的锁在下次启动按陈旧锁自动回收并告警（同机、进程已不存在的锁）。
 - 重装后若 `cordis.patch.yml` 残留了旧条目而包已移除，该条目会被忽略；重新安装同 id 的包后配置重新生效（注意 patch 整段替换该行 `config`，不合并字段）。

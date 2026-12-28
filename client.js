@@ -845,7 +845,9 @@ window.__ModuleLoader__.load({
     }
 
     function tierLabel(t, tier) {
-      return t('tier_' + tier)
+      const key = 'tier_' + tier
+      const mapped = t(key)
+      return mapped && mapped !== key ? mapped : (tier || '')
     }
 
     function cleanupStatusText(t, status) {
