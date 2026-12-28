@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 插件代码与 profile 依赖（`$DSH_HOME/profiles/<profile>` 的 pnpm 依赖、bundles） | 删除（`dsh plugin remove` / 插件页移除） | — |
 | 插件路由 `/agent-hub/*` 与侧栏「群聊」入口 | 不再加载（路由 404）；`cordis.patch.yml` 手改残留条目被忽略 | — |
-| 插件数据目录（`<dataDir>`：`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json` 等） | **保留** | **删除（不可恢复）** |
+| 插件数据目录（`<dataDir>`：`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、`reconcile-state.json` 等；含 `.orphan/` 隔离区） | **保留** | **删除（不可恢复）** |
 | 房间与成员数据（`rooms/<roomId>/{room.json,messages.jsonl,turns.jsonl,approvals.json,handoffs.json}`） | 保留 | 删除 |
 | 成员家目录（`homes/projects/<workspaceId>/home/<memberId>`，或 `homeScope=room` 的 `homes/rooms/<roomId>/home/<memberId>`） | 保留 | 一并删除（如需保留请先单独复制） |
 | `$DSH_HOME/storages/workspace.json`（DSH 工作区注册表） | **保留**（DSH 宿主数据，不是插件数据） | 保留（不要删除） |
@@ -32,7 +32,7 @@
 
 在 DSH 插件页禁用 `dsh-plugin-agent-hub`，或直接进入步骤 3 移除。禁用/移除后按需重启 DSH 使插件 dispose 生效（以 DSH 当前版本的插件管理行为为准；最稳妥是完成后重启 DSH）。
 
-禁用时插件 dispose 会：取消所有 running 轮次、取消内存中的 pending 审批（不自动放行）、终止全部 ACP 记录与临时 record、`dispose` DSH 成员 handle（会话不归档）、移除事件监听；**不删除数据目录**。
+禁用时插件 dispose 会：取消所有 running 轮次、取消内存中的 pending 审批（不自动放行）、显式 `exit` 当前挂载的 DSH worktree（只退出工作目录，不删除 worktree 目录/分支；失败只告警）、终止全部 ACP 记录与临时 record、`dispose` DSH 成员 handle（会话不归档）、移除事件监听；**不删除数据目录**。
 
 ### 步骤 3：移除插件包
 
@@ -60,7 +60,7 @@
 ### 步骤 5：清理残留进程、worktree 与队列
 
 - **遗留 ACP 进程**：若宿主曾异常退出（如 `kill -9`），启动时 `startupWarnings` 会给出按 PID/进程组的人工清理命令；执行 `kill -TERM -<pgrp>` 或 `kill -TERM <pid>`。插件不会自动 kill 外部 CLI 进程（见 [生命周期矩阵](lifecycle.md)）。
-- **pending 审批**：无需手动清理；启动加载时全部置 `expired`，不自动放行。
+- **pending 审批**：无需手动清理；启动加载时遗留 pending 置 `expired`（正常关闭已落盘 `cancelled` 的保持），不自动放行。
 - **queued / running 轮次**：重启后不会恢复，置 `failed`（「重启中断」）；v1 不自动重放。
 - **worktree 遗留**：人工确认后执行：
   ```bash
@@ -82,7 +82,7 @@ rm -rf "${DSH_HOME:-$HOME/.dsh}/data/agent-hub"
 
 说明：`${DSH_HOME:-$HOME/.dsh}` 只是 shell 取值写法；若你的 `DSH_HOME` 未导出或自定义在别处（例如 Desktop 不继承登录 shell 的 `DSH_*` 环境变量），请按 DSH 实际数据目录替换。
 
-- 该目录包含 `definitions.json`（其中 `acp.env` 为明文）、`definitions.sha256`、`rooms.json`、`rooms/`（每房间的 `room.json`、`messages.jsonl`、`turns.jsonl`、`approvals.json`、`handoffs.json`）、`homes/`（成员家目录）、`logs/`、`version.json` 等；删除后不可恢复。
+- 该目录包含 `definitions.json`（其中 `acp.env` 为明文）、`definitions.sha256`、`rooms.json`、`rooms/`（每房间的 `room.json`、`messages.jsonl`、`turns.jsonl`、`approvals.json`、`handoffs.json`）、`rooms/.orphan/`（无效房间隔离区）、`homes/`（成员家目录）、`logs/`、`version.json`、`reconcile-state.json` 等；删除后不可恢复。
 - 若只需要保留家目录，删除前单独复制 `homes/projects/<workspaceId>/home/<memberId>`（或 `homes/rooms/<roomId>/home/<memberId>`）。
 
 ### 步骤 7：按需清理 DSH 侧数据

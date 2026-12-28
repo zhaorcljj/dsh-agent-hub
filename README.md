@@ -189,7 +189,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 ## 数据位置与清理
 
-- 插件数据：`$DSH_HOME/data/agent-hub`（`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、`hub.lock` 等；`Config.dataDir` 可覆盖）。
+- 插件数据：`$DSH_HOME/data/agent-hub`（`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、`reconcile-state.json`、`hub.lock` 等；`Config.dataDir` 可覆盖；`rooms/.orphan/` 为无效房间目录隔离区，不自动删除，超过软上限 20 个时启动告警）。
 - 日志：`logs/<memberId>.log`（每成员一份，ACP stderr 尾部 / DSH 成员失败短消息，≤200 行、脱敏）；probe 诊断日志 `logs/probe-<definitionId>.log`；`logs/hub.log`。
 - DSH 成员会话日志：`$DSH_HOME/sessions`（隐藏的成员会话）；外部 CLI 会话/配置：各 CLI 的 `$HOME` 目录。
 - 成员家目录：`dataDir/homes/` 下，按 `homeScope`（工作区级/房间级）保存。
@@ -200,7 +200,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
   - 断开成员：仅断开会话/进程（DSH 成员保留会话，ACP 进程退出并显示 `offline`），不删除成员数据、家目录与会话。
   - 删除工作区（DSH 界面）：DSH 只删工作区注册，保留目录与会话；agent-hub 房间转 `stale` 只读、历史保留，不自动删除房间/家目录/会话/worktree。
 - **工作区失效与恢复**：`workspaceState` 分为 `ok` / `missing-dir`（工作区目录缺失）/ `deleted`（工作区已删除）；`missing-dir` 与 `deleted` 房间只读（历史可查看/复制、可删除房间、可断开成员；发消息/执行/handoff/成员增删/配置修改被拒，写路由返回 410）。`missing-dir` 在目录恢复后经重检解除只读（同一 `workspaceId`，**不是重绑**）；`deleted` 房间在 UI 的「失效工作区」入口可见。**v1 不支持重新绑定/重建**（v1.1）；重建同名工作区会得到新的 `workspaceId`，旧房间不会恢复。
-- 保留期：房间消息、handoff 记录、成员家目录保留到手动删除（房间消息 v1 不裁剪）；审批记录保留全部 pending + 最近 500 条终态记录（pending 不淘汰；重启后 pending 置 `expired`）；成员诊断日志每成员只保留尾部 200 行；DSH 成员会话日志由 DSH 的 `$DSH_HOME/sessions` 管理；外部 CLI 会话/配置由各 CLI 管理。
+- 保留期：房间消息、成员家目录保留到手动删除（房间消息 v1 不裁剪）；handoff 记录保留最近 500 条（pending 不淘汰；被裁剪的请求以墓碑最多保留 100 条，用于 requestId 幂等复验，过期/淘汰后同 requestId 不再有 409 冲突保护）；审批记录保留全部 pending + 最近 500 条终态记录（pending 不淘汰；正常退出走 close 时 pending 审批对可写房间落盘为 `cancelled`（`decidedBy: cancel`；只读/锁定/工作区不可用等不可写房间仅内存取消，磁盘记录保留，遗留 pending 启动时置 `expired`））；成员诊断日志每成员只保留尾部 200 行；DSH 成员会话日志由 DSH 的 `$DSH_HOME/sessions` 管理；外部 CLI 会话/配置由各 CLI 管理。
 - 敏感数据清单（均不加密）：房间消息与成员发言、工具输出、handoff 结论、审批记录（工具名/原因）、成员家目录（`SOUL.md`/`AGENTS.md`/`MEMORY.md`/`memory/`）、`definitions.json` 中的 `acp.env`（明文）、`logs/` 中脱敏后的 stderr、DSH/外部 CLI 成员会话、parallel worktree 中的代码。
 - 多实例：同一数据目录仅支持一个 DSH 实例（v1 保留启动面板与锁冲突页，`bootstrap` 返回 HTTP 200 且 `locked:true`，写路由 `LOCKED` 409，不自动强杀）。
 - 生命周期矩阵（创建/删除/禁用/卸载/宿主重启对 ACP 含临时会话 record、DSH 成员、running 轮次、pending 队列/审批、worktree、事件监听的影响）见 [docs/lifecycle.md](docs/lifecycle.md)。
@@ -228,12 +228,12 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 删除房间 | 终止 ACP 进程；房间数据与临时会话 record 清理 | 成员记录删除、隐藏会话归档 | 取消未完成轮次并等待 `runTurn/worktree exit` | 随房间删除 | 不自动删，列人工清理项 | 房间级订阅清理 |
 | 移除成员 | 终止该成员 ACP 进程 | 成员记录删除、隐藏会话归档 | 取消该成员未完成轮次并等待 `runTurn/worktree exit` | 该成员 pending 审批置 `cancelled` | 不自动删，列人工清理项 | 该成员监听清理 |
 | 断开成员 | 终止该成员 ACP 进程，状态 `offline`，下次重建 | 置 `idle`、保留隐藏会话，下次 resume | 取消并等待 `runTurn/worktree exit` | 该成员 pending 审批置 `cancelled` | 不自动删 | 该成员监听清理 |
-| 禁用插件 | 停 ACP（含临时会话 record 清理，见 lifecycle） | 状态复位/保留 | 插件 disposer 调 `runtime.close()`：取消 running 轮次并等待最多 15 秒（`releaseWaitMs` 默认 15000，超时告警后继续释放）；未完成轮次下次启动置 `failed` | 内存 pending 审批置 `cancelled` 并落盘为 `cancelled`（遗留 pending 下次启动置 `expired`） | 不显式 exit DSH worktree（仅 `runMemberStep` finally 的 exit；遗留置 left，已知限制） | 全部停止 |
+| 禁用插件 | 停 ACP（含临时会话 record 清理，见 lifecycle） | 状态复位/保留 | 插件 disposer 调 `runtime.close()`：取消 running 轮次并等待最多 15 秒（固定上限 15000ms，非 Config 字段，超时告警后继续释放）；未完成轮次下次启动置 `failed` | 内存 pending 审批置 `cancelled` 并落盘为 `cancelled`（遗留 pending 下次启动置 `expired`） | 显式 exit 当前挂载的 DSH worktree（`worktreeService.exit`，不删除 worktree 目录/分支；exit 失败或遗留下次启动置 `left` 并告警） | 全部停止 |
 | 卸载插件 | 同上（先禁用/停插件再移除包） | 同上 | 同上 | 同上 | 同上 | 全部停止 |
-| 宿主重启（正常） | 正常退出走 dispose（同「禁用」）终止 ACP 并释放 `hub.lock`；启动时若有遗留则对账告警、不自动 kill | handle dispose、隐藏会话保留；启动复位（DSH→`idle`、ACP→`offline`） | 启动对账：未完成轮次置 `failed`（重启中断） | 正常退出走 close 时 pending 落盘为 `cancelled`（`decidedBy: cancel`）；仅未走 close 的遗留 pending 启动时置 `expired`（`decidedBy: system`） | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
+| 宿主重启（正常） | 正常退出走 dispose（同「禁用」）终止 ACP 并释放 `hub.lock`；启动时若有遗留则对账告警、不自动 kill | handle dispose、隐藏会话保留；启动复位（DSH→`idle`、ACP→`offline`） | 启动对账：未完成轮次置 `failed`（重启中断） | 正常退出走 close 时 pending 审批对可写房间落盘为 `cancelled`（`decidedBy: cancel`；只读/锁定/工作区不可用等不可写房间仅内存取消，磁盘记录保留，遗留 pending 启动时置 `expired`） | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
 | 宿主重启（崩溃 `kill -9`） | 不执行 dispose，ACP 子进程可能残留为孤儿；`hub.lock` 残留自动回收；启动对账只告警、不自动 kill | 启动复位（DSH→`idle`、ACP→`offline`），下次发言按会话 resume | 启动对账：`queued`/`running` → `failed`（重启中断） | pending 置 `expired` | 启动时重算遗留清单（`created`→`left` 告警） | 重新注册 |
 
-> 摘要中「禁用插件」行的 `runtime.close()` 会取消 running 轮次并等待最多 15 秒（`releaseWaitMs` 默认 15000，超时告警后继续释放），pending 审批落盘为 `cancelled`，但不显式 exit DSH worktree（见 docs/lifecycle.md「已知限制」一节）；与 M5 删除/移除/断开共用同一 lifecycle（`deleteRoom`/`removeMember`/`disconnectMember`/`close`）。如果宿主在 close 期间仍有在跑轮次，需按 lifecycle 文档中的步骤人工确认/清理。
+> 摘要中「禁用插件」行的 `runtime.close()` 会取消 running 轮次并等待最多 15 秒（固定上限 15000ms，非 Config 字段，超时告警后继续释放），pending 审批落盘为 `cancelled`，并显式 exit 当前挂载的 DSH worktree（不删除 worktree/分支；exit 失败或遗留由启动对账置 `left` 并告警，见 docs/lifecycle.md「已知限制」一节）；与 M5 删除/移除/断开共用同一 lifecycle（`deleteRoom`/`removeMember`/`disconnectMember`/`close`）。如果宿主在 close 期间仍有在跑轮次，需按 lifecycle 文档中的步骤人工确认/清理。
 
 ## 卸载步骤（要点）
 
@@ -314,7 +314,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **definitions**：v1 不提供 definitions 写 API/确认 API；文档式管理，停机编辑后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe 与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复后重启恢复；基线缺失（非首次启动）或损坏 fail-closed。
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
-- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，会取消 running 轮次并等待最多 15 秒（`releaseWaitMs` 默认 15000，超时告警后继续释放），pending 审批落盘为 `cancelled`；不显式 exit DSH 成员 worktree（仅 `runMemberStep` finally 的 exit；遗留置 `left`）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（最小对账仅 Linux）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
+- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，会取消 running 轮次并等待最多 15 秒（固定上限 15000ms，非 Config 字段，超时告警后继续释放），pending 审批落盘为 `cancelled`；关闭时显式 exit 当前挂载的 DSH 成员 worktree（`exit` 只退出工作目录，不删除 worktree 目录/分支；exit 失败或遗留的 worktree 下次启动置 `left` 并告警）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（最小对账仅 Linux）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
 - 数据目录单实例（lockfile，冲突 `LOCKED` 409，不自动强杀）、无加密、无自动备份；删除不可恢复。
 - 进程被强杀（如 `kill -9`）后 `hub.lock` 可能残留，下次启动按陈旧锁自动回收并给出启动告警；正常停止/退出会释放锁。
 - v1 不做 `follow` 自动纠正、完整 Config UI/API/热更新、definitions 逐定义 hash 与显式确认 API、风险确认撤回/历史、备份脚本/自动备份、完整 handoff 选择器与已归档目标草稿、日志查看面板/重启向导、成员排序/确认弹窗/讨论轮工具禁用、DSH 并行 worktree 不依赖可选 bundle 的兜底（v1.1）；v1 不做定时触发、自动多轮、自动接力、DAG 编排、审批门、独立审计存储/导出（v2 或更后）。

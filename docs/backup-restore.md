@@ -9,7 +9,7 @@ v1 **没有自动备份与备份脚本**（自动备份属路线图 v1.1）。�
 1. **插件数据目录**：默认 `$DSH_HOME/data/agent-hub`（未设置 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`）；若通过 Config `dataDir` 覆盖，则备份该目录。内容：
    - `definitions.json`（成员定义；其中 `acp.env` 为**明文**，见「安全与敏感性」）
    - `definitions.sha256`（`definitions.json` 的 SHA-256 完整性基线）
-   - `rooms.json`（房间索引）、`created-requests.json`、`deleted-rooms.json`
+   - `rooms.json`（房间索引）、`created-requests.json`、`deleted-rooms.json`、`reconcile-state.json`（启动对账告警与只读/锁定房间临时 record 的已关闭标记）
    - `rooms/<roomId>/`：每房间的 `room.json`、`messages.jsonl`（消息）、`turns.jsonl`（轮次）、`approvals.json`（审批）、`handoffs.json`（移交）；如有删除中途残留的 `.deleting-room.json` 标记也属于运行态标记
    - `homes/`：成员家目录，分两级——
      - 工作区级（`homeScope: 'project'`，默认）：`homes/projects/<workspaceId>/home/<memberId>/`
@@ -17,6 +17,7 @@ v1 **没有自动备份与备份脚本**（自动备份属路线图 v1.1）。�
      - 家目录中的 `SOUL.md`、`AGENTS.md`、`MEMORY.md`、`memory/` 等是用户/宿主手动维护的文件，需随 `dataDir` 一起保护。
    - `logs/`（成员诊断日志 `logs/<memberId>.log`、`logs/probe-<definitionId>.log`、`logs/hub.log`）
    - `version.json`（数据 schema 版本）
+   - `rooms/.orphan/`（无效房间目录隔离区；超过软上限 20 个时启动告警，不自动删除）
    - `hub.lock`：**运行时锁文件，不需要备份**；恢复时建议不要复制它，启动会自动生成新锁。
 2. **`$DSH_HOME/storages/workspace.json`**：DSH 的工作区注册表（`workspaceId` ↔ 工作区路径、标题、归档/置顶状态等）。它**在插件 dataDir 之外**，只备份 dataDir 会在恢复后丢失工作区注册表，导致所有房间变为 `stale`（只读）。
 
@@ -104,8 +105,8 @@ rm -f "$DSH_HOME/data/agent-hub/hub.lock"
 - **同机原位恢复**（路径一致）：工作区注册与房间保持 `ok`。
 - **跨机/路径不同**：复制 `workspace.json` 后，目录不存在的房间为 `missing-dir`（只读）；目录存在则 `ok`。DSH 会话目录按 cwd 编码，跨机路径不同时 DSH 会话可能无法显示（DSH 行为）。
 - **家目录**：`homes/` 在 dataDir 内，随 dataDir 一起恢复。工作区级家目录按 `workspaceId` 存放（`homes/projects/<workspaceId>/home/<memberId>`），若工作区重建/`workspaceId` 改变，旧家目录不会自动关联；房间级家目录（`homes/rooms/<roomId>/home/<memberId>`）随房间删除在删除房间时被删除。
-- **`definitions.json` 与 `definitions.sha256` 成对恢复**：只恢复其中一个会触发完整性告警/暂停（fail-closed：暂停自动/手动 probe 与 ACP spawn）。处理方式：修正回原内容（直接恢复），或保持新内容后重启（重启即确认并更新基线）。
-- **`version.json`**：数据 schema 版本记录。缺失但有数据时启动会以 `version-missing` 失败（HTTP 500）；schema 版本不支持时 `version-unsupported`（500）。v1 不做 schema 自动迁移；升级/回滚验证归 M7。
+- **`definitions.json` 与 `definitions.sha256` 成对恢复**：只恢复其中一个会造成两者不一致；启动检测到不一致（`changed` / `unconfirmed`）时，可写实例按“重启即确认”处理并更新基线；但基线缺失（非首次启动）或损坏时 fail-closed，暂停自动/手动 probe 与 ACP spawn（已有进程不立即终止），只读/锁定实例无法写基线时保持暂停。处理方式：成对恢复原内容，或保持新内容后重启由可写实例确认并更新基线。
+- **`version.json`**：数据 schema 版本记录。缺失但有数据时启动即失败（插件加载报错，`details.reason: 'version-missing'`，不会注册业务路由）；schema 版本不支持时失败（`version-unsupported`）。v1 不做 schema 自动迁移；升级/回滚验证归 M7。
 - **`hub.lock`**：不要从备份恢复。正常退出会释放；异常退出的陈旧锁（进程已不存在）启动时自动回收并给出启动告警。
 - **单实例**：恢复后不要同时启动两个指向同一数据目录的 DSH 实例；冲突时 `bootstrap` 返回 `locked: true` 与占锁信息（PID/启动时间/数据目录），写路由 409 `LOCKED`，插件不自动强杀另一实例。
 - **在途任务**：备份中的未完成轮次/pending 审批在恢复启动后按启动对账处理：未完成轮次 `failed`（「重启中断」）、pending 审批 `expired`、`created` 状态 worktree 置 `left`；v1 不自动重放。
