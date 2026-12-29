@@ -210,6 +210,12 @@ try {
   r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'bogus' }, { headers: { 'idempotency-key': 'm7-sec-rc-bogus' } })
   check('unknown risk confirmation kind rejected 400', r.status === 400 && r.json?.error?.code === 'RISK_CONFIRMATION_INVALID', r)
 
+  r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'acp' }, { headers: { 'idempotency-key': 'm7-sec-rc-missing-def' } })
+  check('risk confirmation acp missing definitionId rejected 400', r.status === 400 && r.json?.error?.code === 'RISK_CONFIRMATION_INVALID', r)
+
+  r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'acp-full', definitionId: 'bad slug!' }, { headers: { 'idempotency-key': 'm7-sec-rc-invalid-def' } })
+  check('risk confirmation acp-full invalid definitionId rejected 400', r.status === 400 && r.json?.error?.code === 'RISK_CONFIRMATION_INVALID', r)
+
   r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'parallel' }, { headers: { 'idempotency-key': 'm7-sec-rc-parallel' } })
   check('parallel risk confirmation accepted', r.status === 200 && r.json?.ok === true, r)
   r = await api('PATCH', `/api/rooms/${roomA}`, { settings: { executionMode: 'parallel' } })

@@ -172,7 +172,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 权限三档中文为「跟随」「询问」「完全」（对应 `follow`/`ask`/`full`，与客户端 UI 标签一致），具体行为因成员类型而异：
   - DSH `follow`：不调用 `permissionPresets.set`，每轮只读显示实际 preset（`current(session)`）；`follow` 只要求能读到实际 preset，不因自定义/更宽 preset 拒绝。**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
   - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，不写死预设名）。
-  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。ACP 成员 `full` 权限档无审批为自动允许（不受沙箱约束），成员设置/成员卡按定义类型显示对应提示，不沿用 DSH 自动拒绝文案。
+  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。ACP 成员 `full` 权限档不弹审批卡（不受沙箱约束），仅自动选择 `allow_once`（允许一次）；没有 `allow_once` 时，有 `reject_once` 则按拒绝处理，否则按 fail-closed 取消（不提供 `allow_always`）；成员设置/成员卡按定义类型显示对应提示，不沿用 DSH 自动拒绝文案。
   - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝；**v1 不提供 `allow_always` / `allow-always`**；没有 `reject_once` 时「拒绝」回 `cancelled`。
   - ACP `full`：仅自动选择 `allow_once`（允许一次）；没有 `allow_once` 时，有 `reject_once` 则按拒绝处理，否则按 fail-closed 取消；不提供 `allow_always`；并传 CLI 完全权限参数（如可用）。
 - **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），成员执行步骤超时默认 10 分钟（`turnTimeoutMs`，按每次 DSH/ACP 的 prompt 执行等待计，不覆盖审批等待）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；执行步骤超时按取消处理并如实呈现超时，不伪造结论。
@@ -273,7 +273,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | HTTP | 错误码 / 类型 | 场景 |
 | --- | --- | --- |
 | 401 | 网关未认证 | 无/无效 cookie，由 DSH Web 网关在进入插件前返回纯文本 `unauthorized`（非插件 JSON） |
-| 400 | `VALIDATION_ERROR`；`RISK_CONFIRMATION_INVALID`；`PROBE_UNSUPPORTED` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如非 `acp` 定义（`acp`/`acp-full`）、非法状态）；对缺少 `acp.command` 的定义发起 probe |
+| 400 | `VALIDATION_ERROR`；`RISK_CONFIRMATION_INVALID`；`PROBE_UNSUPPORTED` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如 `kind` 非法、`kind` 为 `acp`/`acp-full` 时缺少或非法 `definitionId`、非 `acp` 定义、非法状态）；对缺少 `acp.command` 的定义发起 probe |
 | 403 | 归属 / owner 校验失败 | 非 owner 调用、`roomId` 不属于 `workspaceId`、`memberId` 不属于房间、`workspaceId` 不存在等（fail-closed） |
 | 404 | 不存在 | 房间/成员/轮次/审批/handoff 目标、agent preset 等资源不存在 |
 | 405 | `METHOD_NOT_ALLOWED` | 路径存在但 HTTP 方法不允许 |
@@ -320,11 +320,11 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 ## 开发与测试入口
 
-- 运行依赖：Node `^24.22.3 || >=26.13.1`；`npm ci`（或 `npm install`）按 `package-lock.json` 安装 `@agentclientprotocol/sdk@1.4.0`、`zod@4.6.7`（`npm audit` 当前 0 漏洞）。
+- 运行依赖：Node `^24.22.3 || >=26.13.1`；在仓库根目录用 `npm ci`（按 `package-lock.json`）或 `npm install` 安装 `@agentclientprotocol/sdk@1.4.0`、`zod@4.6.7`（`npm audit` 当前 0 漏洞）；npm 发布包不含 `package-lock.json`，在发布包目录请使用 `npm install`。
 - **验收脚本**（随仓库与发布包提供，在系统临时目录运行、不写仓库数据目录）：
   ```bash
   node scripts/check-locale-consistency.mjs  # client.js 内联文案与 locale/*.json 一致性
-  node scripts/security-acceptance.mjs       # owner/内容类型/413/慢体/风险门控/安全响应头检查（36 项）
+  node scripts/security-acceptance.mjs       # owner/内容类型/413/慢体/风险门控/安全响应头检查（38 项）
   node scripts/l301-replay-acceptance.mjs    # 终态/墓碑幂等重放与写门边界（90 项）
   ```
   脚本输出 `passed`/`failed` 计数，失败时以非零退出码结束。

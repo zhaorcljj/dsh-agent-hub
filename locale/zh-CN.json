@@ -48,6 +48,7 @@
   "remove": "移除",
   "edit": "编辑",
   "memberAdded": "已添加成员",
+  "memberConfirmRetryLimit": "添加成员未完成：风险确认重试次数已达上限",
   "memberUpdated": "已更新成员",
   "memberEditKeepHint": "编辑时名称、角色标签与人格留空将保留当前值；模型选“默认”可清除",
   "memberRemoved": "已移除成员",

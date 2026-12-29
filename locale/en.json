@@ -48,6 +48,7 @@
   "remove": "Remove",
   "edit": "Edit",
   "memberAdded": "Member added",
+  "memberConfirmRetryLimit": "Member not added: risk confirmation retry limit reached",
   "memberUpdated": "Member updated",
   "memberEditKeepHint": "Name, role tag and persona left empty keep their current values; choose the default model to clear it.",
   "memberRemoved": "Member removed",

@@ -13,7 +13,7 @@
 ## 已知限制与设计接受的标注约定
 
 - 文档中「设计接受/已知限制」指 v1 明确接受、不属于待修复缺陷的行为；与「未验证项」区分。
-- 发布门禁（v1）：**M0-15 Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；平台矩阵 + 非 Linux 启动检查、发布元数据（`files`/`exports`/`dsh.bundle`/`dsh.client`/`locale`/`icon`/`repository`/`homepage` 已补齐）+ `npm pack --dry-run` + 本地 `file:` 安装/升级/回滚/卸载冒烟已在 M7 阶段 01 完成、安全测试已纳入验收（`scripts/security-acceptance.mjs` 36 项、`scripts/l301-replay-acceptance.mjs` 90 项、`scripts/check-locale-consistency.mjs`）。
+- 发布门禁（v1）：**M0-15 Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；平台矩阵 + 非 Linux 启动检查、发布元数据（`files`/`exports`/`dsh.bundle`/`dsh.client`/`locale`/`icon`/`repository`/`homepage` 已补齐）+ `npm pack --dry-run` + 本地 `file:` 安装/升级/回滚/卸载冒烟已在 M7 阶段 01 完成、安全测试已纳入验收（`scripts/security-acceptance.mjs` 38 项、`scripts/l301-replay-acceptance.mjs` 90 项、`scripts/check-locale-consistency.mjs`）。
 - 按未验证处理/不补测：**M0-16 移除对照未做（按未验证处理，v1 不补测）**；`kill -9` 后 ACP 存活/启动对账已在 M7 真实 DSH 验证覆盖。
 - 非 Linux 宿主不注册业务路由：仅已认证 owner 的 `GET /agent-hub/api/bootstrap` 返回 501 `UNSUPPORTED_PLATFORM`（其他路径 404，非 owner 请求 403）；v1 仅声明 Linux。
 
