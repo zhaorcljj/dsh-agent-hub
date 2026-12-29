@@ -87,7 +87,7 @@ Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 | `turnTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `600000`（10 分钟） | 成员执行步骤超时（仅 DSH/ACP 的 prompt 执行等待，不覆盖审批等待）；由 Hub 自己计时（不依赖宿主超时） |
 | `approvalTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `300000`（5 分钟） | 审批等待超时；由 Hub 自己计时 |
 | `handoffMaxBytes` | number（字节，1–1048576） | `8192`（8KB） | handoff 注入上限 |
-| `reconcileIntervalMs` | number（毫秒，1000–2147483647） | `15000`（15 秒） | 启动对账与失败清理任务（归档失败/进程释放失败）的重试周期；全房空闲且无待处理任务时跳过扫描 |
+| `reconcileIntervalMs` | number（毫秒，1000–2147483647） | `15000`（15 秒） | 启动对账与失败清理任务（归档失败/进程释放失败）的重试周期；全房空闲且无待处理任务时只跳过每房 turn reconcile 调度，仍执行工作区失效探测与 idle handle 释放（清理任务照常重试） |
 
 - `acpHandshakeTimeoutMs` 固定 15000（15 秒），不暴露为 Config；`stopOnlyCurrent` 不暴露；`historyWindow`（默认 30）是房间 settings，不是 Config。
 - `dataDir` 校验：非空字符串（≤4096）、不含 `..` 段；禁止根目录、`$HOME` 及其祖先、`$DSH_HOME` 及系统目录（如 `/etc`、`/usr`、`/bin`、`/boot`、`/proc` 等）、共享可写根（`/tmp` 等）下新建；`dataDir` 本身不能是符号链接；已存在时需属于当前用户且 group/other 不可写。
