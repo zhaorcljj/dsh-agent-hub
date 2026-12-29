@@ -105,7 +105,7 @@ rm -f "$DSH_HOME/data/agent-hub/hub.lock"
 - **同机原位恢复**（路径一致）：工作区注册与房间保持 `ok`。
 - **跨机/路径不同**：复制 `workspace.json` 后，目录不存在的房间为 `missing-dir`（只读）；目录存在则 `ok`。DSH 会话目录按 cwd 编码，跨机路径不同时 DSH 会话可能无法显示（DSH 行为）。
 - **家目录**：`homes/` 在 dataDir 内，随 dataDir 一起恢复。工作区级家目录按 `workspaceId` 存放（`homes/projects/<workspaceId>/home/<memberId>`），若工作区重建/`workspaceId` 改变，旧家目录不会自动关联；房间级家目录（`homes/rooms/<roomId>/home/<memberId>`）随房间删除在删除房间时被删除。
-- **`definitions.json` 与 `definitions.sha256` 成对恢复**：只恢复其中一个会造成两者不一致；启动检测到不一致（`changed` / `unconfirmed`）时，可写实例按“重启即确认”处理并更新基线；但基线缺失（非首次启动）或损坏时 fail-closed，暂停自动/手动 probe 与 ACP spawn（已有进程不立即终止），只读/锁定实例无法写基线时保持暂停。处理方式：成对恢复原内容，或保持新内容后重启由可写实例确认并更新基线。
+- **`definitions.json` 与 `definitions.sha256` 成对恢复**：只恢复其中一个会造成两者不一致；启动检测到 `changed`（停机编辑导致 hash 不一致）时，可写实例按“重启即确认”处理并更新基线；基线缺失（非首次启动）或损坏时 fail-closed（`unconfirmed`），暂停自动/手动 probe 与 ACP spawn（已有进程不立即终止），且不自动写基线；只读/锁定实例无法写基线时保持暂停。处理方式：成对恢复原内容（修正为基线内容/恢复基线后重新读取即恢复）；保持新内容仅在 `changed` 情形下重启由可写实例确认并更新基线。
 - **`version.json`**：数据 schema 版本记录。缺失但有数据时启动即失败（插件加载报错，`details.reason: 'version-missing'`，不会注册业务路由）；schema 版本不支持时失败（`version-unsupported`）。v1 不做 schema 自动迁移；本地升级/回滚/卸载/重装冒烟已在 M7 阶段 01 完成。
 - **`hub.lock`**：不要从备份恢复。正常退出会释放；异常退出的陈旧锁（进程已不存在）启动时自动回收并给出启动告警。
 - **单实例**：恢复后不要同时启动两个指向同一数据目录的 DSH 实例；冲突时 `bootstrap` 返回 `locked: true` 与占锁信息（PID/启动时间/数据目录），写路由 409 `LOCKED`，插件不自动强杀另一实例。

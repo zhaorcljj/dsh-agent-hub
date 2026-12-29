@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | 权限三档 | `follow` / `ask` / `full` | 每个成员独立的权限档，中文为「跟随」「询问」「完全」（与客户端 UI 标签一致）。具体行为因成员类型（DSH / ACP）而异，详见 README「安全须知」。 |
 | 权限请求 / 审批 | Approval | 成员请求执行需要审批的操作时生成的待决项，存于房间的 `approvals.json`。状态：`pending` / `allowed` / `rejected` / `cancelled` / `expired` / `unavailable`。审批等待默认 5 分钟（`approvalTimeoutMs`），超时按 fail-closed 处理。 |
-| 风险确认 | `riskConfirmations` | 房间级确认状态：`{ acp: definitionId[], parallel: boolean }`。首次启用某个 ACP 定义或首次切到 `parallel` 前需确认；通过 `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改。缓存于房间数据，切回 `serial` 会清 `parallel` 确认。 |
+| 风险确认 | `riskConfirmations` | 房间级确认状态：`{ acp: definitionId[], acpFull: definitionId[], parallel: boolean }`。首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需确认（acp 与 acp-full 按 definitionId 独立确认）；通过 `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改。缓存于房间数据，切回 `serial` 会清 `parallel` 确认。 |
 | 审批防自动放行 | fail-closed | 超时、不可用、无 `allow_once` 等情况一律拒绝/取消，不自动允许。ACP `full` 档仅选 `allow_once` 并传 CLI 完全权限参数；DSH `full` 档使用 `approval: never`（需审批的操作自动拒绝）。 |
 
 ## 交接与消息
@@ -51,7 +51,7 @@
 | --- | --- | --- |
 | 成员可用性探测 | probe | 以最小环境运行外部 CLI（如 `--version`）检查可执行性与认证提示，不验证真实登录态、不发起 ACP `session/new`。结果只用于提示，日志在 `logs/probe-<definitionId>.log`。 |
 | 基线 | `definitions.sha256` | `definitions.json` 的 SHA-256 基线（含 `algorithm`、`hash`、`recordedAt`、`schemaVersion`，0600 原子写）。首次启动无基线时写入；停机编辑后重启即确认并更新基线。 |
-| 完整性暂停 | `DEFINITIONS_UNCONFIRMED` | 运行中 `definitions.json` 变化，或基线/定义损坏时为 fail-closed：UI 告警并暂停自动/手动 probe 与 ACP spawn（已有进程不立即终止），修复后重启恢复。详见 `GET /agent-hub/api/definitions` 的 `integrity.status`（`ok` / `changed` / `unconfirmed` / `corrupt` / `first-load`）。 |
+| 完整性暂停 | `DEFINITIONS_UNCONFIRMED` | 运行中 `definitions.json` 变化，或基线/定义损坏时为 fail-closed：UI 告警并暂停自动/手动 probe 与 ACP spawn（已有进程不立即终止）；修复回原内容/恢复基线后重新读取即恢复（无需重启），保持新内容需重启确认并更新基线（仅 `changed` 停机编辑场景）；基线缺失（非首次启动）或损坏不自动写基线。详见 `GET /agent-hub/api/definitions` 的 `integrity.status`（`ok` / `changed` / `unconfirmed` / `corrupt` / `first-load`）。 |
 | 临时 ACP / 临时会话 record | `temporaryAcpRecords` | 成员主 ACP 记录无法复用（如会话/模式不匹配）时启动的独立 ACP 会话记录，保存在房间数据中（最多保留 64 条）。随插件关闭、成员断开/移除、房间删除一并终止并从房间记录移除。 |
 | 数据目录 | `dataDir` | 插件数据根目录，默认 `$DSH_HOME/data/agent-hub`（未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`）；可用 Config `dataDir` 覆盖。含 `definitions.json`、`rooms.json`、`rooms/`（含 `.orphan/` 隔离区）、`homes/`、`logs/`、`version.json`、`reconcile-state.json` 等。 |
 | 单实例锁 | `hub.lock` | 位于数据目录的排他锁文件，记录 `{pid, starttime, bootId}` 与内部校验字段 `token`（不对外暴露）。同一数据目录只支持一个 DSH 实例；冲突时 `bootstrap` 返回 `locked: true` 与占锁信息，写路由返回 409 `LOCKED`，不自动强杀。正常退出释放；强杀后残留于下次启动被回收并告警。 |

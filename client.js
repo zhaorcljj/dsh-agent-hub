@@ -183,6 +183,7 @@ window.__ModuleLoader__.load({
         tier_ask: '询问',
         tier_full: '完全',
         noApprovalNotice: '无审批：需要审批的操作会自动拒绝，不会自动放行。',
+        noApprovalAcpFullNotice: '完全权限：ACP 成员不在 DSH 沙箱内，权限请求会自动允许（包括一次或永久），可访问工作区外文件并继承环境变量。',
         personaOverride: '人格覆盖',
         personaPlaceholder: '留空则不覆盖（无法通过此表单清空已有覆盖）',
         homeDir: '家目录',
@@ -272,6 +273,8 @@ window.__ModuleLoader__.load({
         riskParallelMessage: '并行模式下多个成员会同时执行，可能并发修改文件或消耗资源。确认开启并行模式？',
         riskAcpTitle: '确认添加 ACP 成员',
         riskAcpMessage: '成员定义「{name}」为 ACP 类型：它不受 DSH 沙箱保护，会继承环境变量并占用 worktree 磁盘。确认添加？',
+        riskAcpFullTitle: '确认切换完全权限',
+        riskAcpFullMessage: '成员「{name}」为 ACP 类型：完全权限会自动允许其权限请求（一次或永久），且不在 DSH 沙箱内，可访问工作区外文件并继承环境变量。确认切换为完全权限？',
         riskConfirm: '确认',
         lockedBanner: '另一个 Agent Hub 实例正在使用该数据目录，当前处于只读状态。',
         startupWarnings: '启动警告',
@@ -427,6 +430,7 @@ window.__ModuleLoader__.load({
         tier_ask: 'Ask',
         tier_full: 'Full',
         noApprovalNotice: 'No approvals: operations that require approval are automatically rejected and never auto-approved.',
+        noApprovalAcpFullNotice: 'Full access: ACP members are not sandboxed by DSH; their permission requests are automatically approved (once or always), and they may access files outside the workspace and inherit environment variables.',
         personaOverride: 'Persona override',
         personaPlaceholder: 'Leave blank to keep unchanged (cannot clear existing override here)',
         homeDir: 'Home directory',
@@ -516,6 +520,8 @@ window.__ModuleLoader__.load({
         riskParallelMessage: 'In parallel mode multiple members run at the same time and may modify files or consume resources concurrently. Enable parallel mode?',
         riskAcpTitle: 'Confirm ACP member',
         riskAcpMessage: 'Definition "{name}" is an ACP member: it is not sandboxed by DSH, inherits environment variables and uses worktree disk space. Add it?',
+        riskAcpFullTitle: 'Confirm full access',
+        riskAcpFullMessage: 'Member "{name}" is an ACP member: full access automatically approves its permission requests (once or always) and is not sandboxed by DSH; it may access files outside the workspace and inherit environment variables. Switch to full access?',
         riskConfirm: 'Confirm',
         lockedBanner: 'Another Agent Hub instance is using this data directory; the UI is read-only.',
         startupWarnings: 'Startup warnings',
@@ -935,7 +941,7 @@ window.__ModuleLoader__.load({
         h('select', { value: tier, style: STYLES.input, onChange: function (event) { setTier(event.target.value) } },
           tiers.map(function (item) { return h('option', { key: item, value: item }, tierLabel(t, item)) })),
         (tier === 'full' || (isEdit && tier === dialog.member.permissionTier && dialog.member.appliedApproval === 'never'))
-          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'dialog-no-approval' }, t('noApprovalNotice')) : null),
+          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'dialog-no-approval' }, def && def.type === 'acp' ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null),
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('model')),
         h('select', { value: modelId, style: STYLES.input, onChange: function (event) { setModelId(event.target.value) } },
@@ -1003,7 +1009,7 @@ window.__ModuleLoader__.load({
     }
 
     function MembersPanel(props) {
-      const { t, room, definitions, canWrite, canManage, busy, onAdd, onEdit, onRemove, onDisconnect } = props
+      const { t, room, definitions, canWrite, canManage, canDisconnect, busy, onAdd, onEdit, onRemove, onDisconnect } = props
       const members = room && Array.isArray(room.members) ? room.members : []
       const defById = {}
       for (const def of definitions || []) defById[def.id] = def
@@ -1022,7 +1028,7 @@ window.__ModuleLoader__.load({
                 h(Chip, { style: { color: member.status === 'error' ? COLORS.error : COLORS.secondary } }, t(statusKey))),
               h('div', { style: STYLES.row },
                 h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: function () { onEdit(member) } }, t('edit')),
-                h(Btn, { kind: 'ghost', disabled: busy || !canManage, onClick: function () { onDisconnect(member) } }, t('disconnect')),
+                h(Btn, { kind: 'ghost', disabled: busy || !canDisconnect, onClick: function () { onDisconnect(member) } }, t('disconnect')),
                 h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: function () { onRemove(member) } }, t('remove')))),
             h('div', { style: { fontSize: 11, color: COLORS.tertiary } },
               (def ? (def.displayName || def.id) : member.definitionId) + ' · ' +
@@ -1034,7 +1040,7 @@ window.__ModuleLoader__.load({
               (member.appliedPreset ? ' · ' + t('appliedPreset') + ': ' + member.appliedPreset : '') +
               (member.model ? ' · ' + t('model') + ': ' + (member.model.id + (member.model.effort ? ' (' + member.model.effort + ')' : '')) : '')),
             (member.permissionTier === 'full' || member.appliedApproval === 'never')
-              ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'member-no-approval-' + member.id }, t('noApprovalNotice')) : null,
+              ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'member-no-approval-' + member.id }, def && def.type === 'acp' ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null,
             member.homeDir ? h('div', { style: { fontSize: 11, color: COLORS.secondary, wordBreak: 'break-all' } },
               t('homeDir') + ': ' + member.homeDir + ' ',
               h('button', {
@@ -1540,9 +1546,12 @@ window.__ModuleLoader__.load({
       const bootLocked = !!(boot && (boot.locked || boot.lock))
       const readonly = view && view.readonly ? view.readonly : (room && room.readonly ? room.readonly : null)
       const canWrite = !!(room && !readonly && !bootLocked && view && view.workspaceState === 'ok')
-      // Read-only rooms keep writes blocked, but deleting the room and disconnecting
-      // Members stay allowed for every readonly reason (server allows both).
+      // Deleting a room stays allowed for stale/read-only rooms (server allows
+      // it). Disconnecting a member is blocked only for corrupted/oversized
+      // (readonly) rooms: stale missing-dir/deleted rooms may still disconnect
+      // (server passes allowStale:true there).
       const canManageRoom = !!(room && !bootLocked)
+      const canDisconnect = !!(room && !bootLocked && !readonly)
       const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
 
       // auto-scroll message list when near bottom or room changed
@@ -1640,7 +1649,7 @@ window.__ModuleLoader__.load({
         const lines = []
         ;(entries || []).forEach(function (wt) {
           if (wt && wt.path && wt.status !== 'cleaned') lines.push('git worktree remove --force -- ' + shellQuote(wt.path))
-          if (wt && wt.branch && wt.status !== 'cleaned') lines.push('git branch -D -- ' + shellQuote(wt.branch))
+          if (wt && wt.branch) lines.push('git branch -D -- ' + shellQuote(wt.branch))
         })
         return Array.from(new Set(lines))
       }
@@ -1665,17 +1674,23 @@ window.__ModuleLoader__.load({
         } catch (err) { notifyError(err) }
       }
       async function confirmRisk(details) {
-        const scope = details && details.scope === 'acp' ? 'acp' : 'parallel'
+        const scope = details && details.scope === 'acp'
+          ? 'acp'
+          : details && details.scope === 'acp-full'
+            ? 'acp-full'
+            : 'parallel'
         const rid = roomIdRef.current
         if (!rid) return false
-        const definition = scope === 'acp'
+        const definition = scope === 'acp' || scope === 'acp-full'
           ? definitions.find(function (d) { return d.id === details.definitionId })
           : null
         const name = definition ? (definition.displayName || definition.id) : (details && details.definitionId ? details.definitionId : '')
         const ok = await ask({
           type: 'confirm',
-          title: scope === 'acp' ? t('riskAcpTitle') : t('riskParallelTitle'),
-          message: scope === 'acp' ? T('riskAcpMessage', { name: name }) : t('riskParallelMessage'),
+          title: scope === 'acp' ? t('riskAcpTitle') : scope === 'acp-full' ? t('riskAcpFullTitle') : t('riskParallelTitle'),
+          message: scope === 'acp'
+            ? T('riskAcpMessage', { name: name })
+            : scope === 'acp-full' ? T('riskAcpFullMessage', { name: name }) : t('riskParallelMessage'),
           confirmLabel: t('riskConfirm'),
           danger: true,
         })
@@ -1683,7 +1698,9 @@ window.__ModuleLoader__.load({
         try {
           await apiCall('POST', '/rooms/' + pathId(rid) + '/risk-confirmations', scope === 'acp'
             ? { kind: 'acp', definitionId: details.definitionId, requestId: newId() }
-            : { kind: 'parallel', requestId: newId() })
+            : scope === 'acp-full'
+              ? { kind: 'acp-full', definitionId: details.definitionId, requestId: newId() }
+              : { kind: 'parallel', requestId: newId() })
           return true
         } catch (err) { notifyError(err); return false }
       }
@@ -1830,11 +1847,21 @@ window.__ModuleLoader__.load({
         if (!roomId || !canWrite) return
         const values = await ask({ type: 'member', mode: 'edit', member: member, definitions: definitions })
         if (!values) return
+        const attempt = function () {
+          return apiCall('PATCH', '/rooms/' + pathId(roomId) + '/members/' + pathId(member.id), values)
+        }
         setBusy(true)
         try {
-          await apiCall('PATCH', '/rooms/' + pathId(roomId) + '/members/' + pathId(member.id), values)
+          await attempt()
           notify('ok', t('memberUpdated')); kick()
-        } catch (err) { notifyError(err) } finally { setBusy(false) }
+        } catch (err) {
+          if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'acp-full') {
+            const ok = await confirmRisk(err.details)
+            if (ok) {
+              try { await attempt(); notify('ok', t('memberUpdated')); kick() } catch (e2) { notifyError(e2); kick() }
+            } else notifyError(err)
+          } else notifyError(err)
+        } finally { setBusy(false) }
       }
       async function removeMemberAction(member) {
         if (!roomId || !canWrite) return
@@ -1847,9 +1874,9 @@ window.__ModuleLoader__.load({
         } catch (err) { notifyError(err) } finally { setBusy(false) }
       }
       async function disconnectMemberAction(member) {
-        // Design §10: stale/missing-dir/deleted rooms are read-only for writes
-        // but still allow disconnecting members (the server allows it).
-        if (!roomId || !canManageRoom) return
+        // Design §10: stale missing-dir/deleted rooms still allow disconnecting
+        // a member; only corrupted/oversized (readonly) rooms reject it (410).
+        if (!roomId || !canDisconnect) return
         const ok = await ask({ type: 'confirm', title: t('disconnect'), message: withCleanupCommands(T('confirmDisconnectMember', { name: member.name }) + '\n' + t('confirmDisconnectMemberBody'), cleanupEntriesForWorktrees(member.id)), confirmLabel: t('disconnect'), danger: true })
         if (!ok) return
         setBusy(true)
@@ -2401,7 +2428,7 @@ window.__ModuleLoader__.load({
       let rightBody = null
       if (rightTab === 'members') {
         rightBody = h(MembersPanel, {
-          t: t, room: room, definitions: definitions, canWrite: canWrite, canManage: canManageRoom, busy: busy,
+          t: t, room: room, definitions: definitions, canWrite: canWrite, canManage: canManageRoom, canDisconnect: canDisconnect, busy: busy,
           onAdd: addMemberAction, onEdit: editMemberAction, onRemove: removeMemberAction, onDisconnect: disconnectMemberAction,
         })
       } else if (rightTab === 'settings') {

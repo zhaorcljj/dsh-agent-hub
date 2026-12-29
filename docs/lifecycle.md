@@ -10,7 +10,7 @@
 
 | 触发事件 | ACP 进程（含临时会话 record） | DSH 成员 | running 轮次 / queued 队列 | pending 审批 | worktree | 事件监听 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **创建房间** | 无进程（成员添加后首次发言才启动） | 无会话 | 无 | 无（`riskConfirmations` 初始化为 `{ acp: [], parallel: false }`） | 无 | 不变 |
+| **创建房间** | 无进程（成员添加后首次发言才启动） | 无会话 | 无 | 无（`riskConfirmations` 初始化为 `{ acp: [], acpFull: [], parallel: false }`） | 无 | 不变 |
 | **删除房间** | 该房间全部 ACP 记录终止（`acp.releaseRoom`），含临时会话 record | 该房间全部 DSH 成员 handle 释放；成员隐藏会话**归档** | 先阻塞新轮次（`blockTurnMembers`）；`runtime.releaseRoom` 取消运行中轮次并等待退出（上限 15 秒，超时告警后继续）；删除流程中 `cancelTurnsInternal` 取消剩余未完成轮次并写盘（只读房间跳过写盘，逐 turn 处理，写失败仅告警） | 内存中 pending 以 `cancelled` 结束；随房间数据一起删除 | **不自动删除**；删除前 UI 在确认框中基于轮次 `worktrees` 展示人工清理项，房间目录删除后记录随之移除；不级联删除 worktree/分支 | 先 `notifyRuntime('roomDeleted')` 释放运行时房间（不唤醒其他房间）；删除完成后 `notifyRuntimeKickAll()` 唤醒其他房间重评估队列；监听本体不变 |
 | **移除成员** | 该成员全部 ACP 记录（含临时 record）终止（`acp.releaseMember`） | 取消未完成/排队轮次后释放 handle，并**归档**该成员的 DSH 隐藏会话 | 取消该成员未完成/排队轮次（error「成员已移除」）；等待该成员 runTurn/waitForPromise 退出（默认最长 15 秒，超时告警后继续释放） | 该成员 pending 审批置 `cancelled` | 不自动删（遗留列人工清理项） | 不变 |
 | **断开成员** | 该成员全部 ACP 记录（含临时 record）终止；成员置 `offline`，**下次发言从房间历史重建上下文** | 释放 handle，**保留隐藏会话**（不归档），下次发言 `resume`；成员置 `idle` | 取消该成员未完成/排队轮次（error「成员已断开」） | 该成员 pending 审批置 `cancelled` | 不自动删（遗留列人工清理项） | 不变 |

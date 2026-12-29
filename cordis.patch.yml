@@ -7,7 +7,7 @@
       config:
         id: agent-hub-member
         name: 群聊成员
-        description: Agent Hub 群聊成员专用预设（成员 preset；M0-16 移除对照未做，按未验证处理）
+        description: Agent Hub 群聊成员专用预设（成员 preset）
         order: 50
         plugins:
           - id: persona

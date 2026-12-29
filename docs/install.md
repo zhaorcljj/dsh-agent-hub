@@ -81,8 +81,8 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 ## 四、首次使用流程（启用后）
 
 ```
-[选择工作区] → [新建群聊] → [添加成员] → [首次 ACP/parallel 风险确认]
-      → [发送消息讨论 / @成员] → [执行（选目标与模式；「发送」=讨论（固定串行），「执行」=按设置模式运行）
+[选择工作区] → [新建群聊] → [添加成员] → [首次 ACP/acp-full/parallel 风险确认]
+      → [发送消息讨论 / @成员] → [执行（选目标与模式；「发送」=讨论（固定串行），「执行」=按设置模式运行）]
       → [审批（如需）] → [移交到会话] → [目标会话收到一条 user 消息]
 ```
 
@@ -90,7 +90,7 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 2. 侧栏点「群聊」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
 3. 点「新建群聊」为工作区创建房间；一个工作区可建多个房间。
 4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。
-5. **首次启用某个 ACP 定义或首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], parallel: boolean }`，通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
+5. **首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`（ACP 与 acp-full 均按 definitionId 独立确认），通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], acpFull: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
 6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。**「发送」发送的是讨论消息（固定串行，不开启并行 worktree 执行）；「执行」才按房间的串行/并行设置运行任务轮次。**
 7. 需要成员动手时点「执行」并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。
 8. 讨论出结论后进入「移交」：选择/填写标题与正文（v1 不自动生成结论草稿）→ 选择目标（同一工作区未归档会话或新建）→ 确认目标会话的实际 agent preset（与展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→「发起移交」→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档。
