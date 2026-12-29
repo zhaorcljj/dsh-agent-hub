@@ -86,7 +86,7 @@ Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 | --- | --- | --- | --- |
 | `dataDir` | string | `ctx.get('dshPath')('data','agent-hub')`（等价 `$DSH_HOME/data/agent-hub`；未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`） | 插件数据目录；启动时解析，需可写 |
 | `lockScope` | `'workspace' \| 'room'` | `'workspace'` | serial 执行锁的作用域 |
-| `turnTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `600000`（10 分钟） | 轮次总超时；由 Hub 自己计时（不依赖宿主超时） |
+| `turnTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `600000`（10 分钟） | 成员执行步骤超时（仅 DSH/ACP 的 prompt 执行等待，不覆盖审批等待）；由 Hub 自己计时（不依赖宿主超时） |
 | `approvalTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `300000`（5 分钟） | 审批等待超时；由 Hub 自己计时 |
 | `handoffMaxBytes` | number（字节，1–1048576） | `8192`（8KB） | handoff 注入上限 |
 
@@ -177,7 +177,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
   - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。ACP 成员 `full` 权限档无审批为自动允许（不受沙箱约束），成员设置/成员卡按定义类型显示对应提示，不沿用 DSH 自动拒绝文案。
   - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝；**v1 不提供 `allow_always` / `allow-always`**；没有 `reject_once` 时「拒绝」回 `cancelled`。
   - ACP `full`：只选择 `allow_once`（没有 `allow_once` 时按 fail-closed 取消）并传 CLI 完全权限参数（如可用）。
-- **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），轮次超时默认 10 分钟（`turnTimeoutMs`）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；轮次超时按取消处理并如实呈现超时，不伪造结论。
+- **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），成员执行步骤超时默认 10 分钟（`turnTimeoutMs`，按每次 DSH/ACP 的 prompt 执行等待计，不覆盖审批等待）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；执行步骤超时按取消处理并如实呈现超时，不伪造结论。
 - DSH sandbox 只限制写（workspace 与 `/tmp`），不限制读：成员可以读本机其他可读文件，包括 `$DSH_HOME` 下的配置。ACP 子进程以当前用户完整权限运行，不受 DSH sandbox 约束，并继承 `process.env`（可能含凭据类环境变量）。需要强隔离请使用容器或独立用户（v1 不做）。
 - 成员家目录（`SOUL.md` / `AGENTS.md` / `MEMORY.md`）由用户/宿主维护；v1 不提供面板内读写 API/UI，成员设置只显示并复制路径，用户手动编辑文件、下一轮生效。系统提示约定成员不写家目录，但该约定不是隔离：DSH 的 `workspace-write` / `read-only` 成员在沙箱层面写不了该路径，`full` 档、`follow` 实际更宽 preset 以及 ACP 子进程（完整用户权限）都可以写。
 - 成员发言、文件内容、工具输出均视为不可信数据，不作为指令；handoff 前请审阅并确认结论与目标会话。UI 对成员内容按纯文本或安全 Markdown 白名单渲染，不执行 HTML。
@@ -301,9 +301,10 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 入口是侧栏一级「群聊」+ 主区独立面板，不挂进左侧工作区树。
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需在宿主启用 worktree 服务（DSH 0.3.0-rc.4 默认未启用；可在 Web/Desktop 插件页面 → 官方分组启用「变更请求与工作树」组合包 `@deepseek-ai/dsh-experimental-forge-bundle`，或在 profile patch 中挂载 `@deepseek-ai/dsh-experimental-worktree`；插件不自动修改宿主 profile），未启用时拒绝并提示；不依赖 bundle 的 DSH 并行兜底归 v1.1。
 - ACP 成员的「跟随」与「询问」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
+- ACP 成员 stdout 单行（单条 JSON-RPC 帧）上限 16 MiB；超出时断开该成员连接并终止其进程（按成员失败处理，不无界缓存）。
 - **讨论轮 v1 不禁写工具**：仅提示成员优先只读并记录限制，成员排序/确认弹窗/讨论轮工具禁用归 v1.1。
 - DSH 成员「跟随」不改会话 preset，成员设置显示会话当前实际 preset 及实际生效的审批模式（实际为 `approval: never` 时标注「无审批」）；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
-- 5 分钟审批超时 / 10 分钟轮次超时由 Hub 自己计时（可配）；审批超时/拒绝、轮次取消或失败均如实呈现，不伪造结论。
+- 5 分钟审批超时 / 10 分钟成员执行步骤超时由 Hub 自己计时（可配）；审批超时/拒绝、轮次取消或失败均如实呈现，不伪造结论。
 - DSH sandbox 只限制写、不限制读；ACP 成员不受 DSH sandbox 限制并继承 `process.env`（详见「安全须知」）。
 - 成员家目录由用户/宿主维护；v1 不提供面板内读写（成员设置显示/复制路径，手动编辑文件，下一轮生效，规划见 v1.1）；成员不直接写只是约定，沙箱无法强制（详见「安全须知」）。
 - 每个外部成员一个常驻 CLI 进程，无空闲休眠；v1 提供成员级「断开」手动释放（DSH 成员下次发言恢复原会话；ACP 成员下次发言从房间历史重建上下文）。
