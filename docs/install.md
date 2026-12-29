@@ -2,7 +2,7 @@
 
 本文档给出 `dsh-plugin-agent-hub` 的安装、启用与首次使用分步流程。每一步都写明操作与**验证点**。
 
-> 状态说明：Linux + DSH Web 是 v1 的支持目标平台；Linux Desktop 使用独立的 `desktop` profile，**M0-15 Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
+> 状态说明：Linux + DSH Web 是 v1 的支持目标平台；Linux Desktop 使用独立的 `desktop` profile，**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
 >
 > 截图占位：本文档预留 4 个截图位置（见各步骤的「截图占位」），发布时由维护者在本机 DSH Web 上补拍后替换占位说明；**本文档不放虚构的图片路径**。
 
@@ -99,6 +99,6 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 
 ## 五、升级与回滚
 
-- 升级：在 DSH 插件页更新插件，或按 DSH 插件管理流程重新安装新版本（M7 阶段 01 已做本地 `file:` 安装的 1.0.0→1.0.1 升级与回滚 1.0.0 冒烟；正式发布渠道以 DSH 插件管理文档/发布说明为准）；Desktop 先完全退出再用 Desktop 内置的 `dsh` 对 `desktop` profile 执行。
+- 升级：在 DSH 插件页更新插件，或按 DSH 插件管理流程重新安装新版本（已做本地 `file:` 安装的 1.0.0→1.0.1 升级与回滚 1.0.0 冒烟；正式发布渠道以 DSH 插件管理文档/发布说明为准）；Desktop 先完全退出再用 Desktop 内置的 `dsh` 对 `desktop` profile 执行。
 - 升级前按 [备份与恢复](backup-restore.md) 备份 dataDir 与 `$DSH_HOME/storages/workspace.json`。
-- v1 不做数据 schema 自动迁移；本地 `file:` 安装的升级/回滚/卸载/重装冒烟已在 M7 阶段 01 完成。升级后检查插件页启用状态、数据目录 `version.json` 兼容性提示与工作区/房间状态。
+- v1 不做数据 schema 自动迁移；本地 `file:` 安装的升级/回滚/卸载/重装冒烟已完成。升级后检查插件页启用状态、数据目录 `version.json` 兼容性提示与工作区/房间状态。

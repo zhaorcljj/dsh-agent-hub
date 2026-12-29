@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Checks that locale/en.json and locale/zh-CN.json mirror the inline client
- * MESSAGES table (same keys, same values), so the two copies cannot drift.
+ * MESSAGES table (same keys, same values), and that the client's inlined
+ * permission tier constants match lib/util.js, so the copies cannot drift.
  *
  * Run: node scripts/check-locale-consistency.mjs
  */
@@ -79,6 +80,42 @@ for (const [lang, file] of [['zh', 'zh-CN.json'], ['en', 'en.json']]) {
       console.error(`[${lang}] extra key in locale/${file}: ${key}`)
       failures += 1
     }
+  }
+}
+
+// client.js inlines PERMISSION_TIERS / DEFAULT_PERMISSION_TIER for the browser
+// bundle; keep them aligned with lib/util.js.
+const utilSource = readFileSync(join(root, 'lib', 'util.js'), 'utf8')
+function parseTierConstants(text, file) {
+  const arr = text.match(/PERMISSION_TIERS\s*=\s*(?:Object\.freeze\()?\s*(\[[^\]]*\])/)
+  const def = text.match(/DEFAULT_PERMISSION_TIER\s*=\s*['"]([^'"]+)['"]/)
+  const defIdx = text.match(/DEFAULT_PERMISSION_TIER\s*=\s*PERMISSION_TIERS\[(\d+)\]/)
+  if (!arr || (!def && !defIdx)) {
+    console.error(`${file}: permission tier constants not found`)
+    failures += 1
+    return null
+  }
+  let tiers
+  try {
+    tiers = JSON.parse(arr[1].replace(/'/g, '"'))
+  } catch {
+    console.error(`${file}: cannot parse PERMISSION_TIERS`)
+    failures += 1
+    return null
+  }
+  const defaultTier = def ? def[1] : tiers[Number(defIdx[1])]
+  return { tiers, defaultTier }
+}
+const utilTiers = parseTierConstants(utilSource, 'lib/util.js')
+const clientTiers = parseTierConstants(source, 'client.js')
+if (utilTiers && clientTiers) {
+  if (JSON.stringify(utilTiers.tiers) !== JSON.stringify(clientTiers.tiers)) {
+    console.error(`permission tiers drift: lib/util.js ${JSON.stringify(utilTiers.tiers)} vs client.js ${JSON.stringify(clientTiers.tiers)}`)
+    failures += 1
+  }
+  if (utilTiers.defaultTier !== clientTiers.defaultTier) {
+    console.error(`default permission tier drift: lib/util.js ${utilTiers.defaultTier} vs client.js ${clientTiers.defaultTier}`)
+    failures += 1
   }
 }
 

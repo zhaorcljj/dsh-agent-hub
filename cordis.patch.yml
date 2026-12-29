@@ -1,6 +1,6 @@
 # Agent Hub preset: a room member runs with tools but no room-automation
-# features. Keep in sync with the M0 spike (persona, instructions, time,
-# bash/pwsh, fs, search, jobs, skills, compaction).
+# features (persona, instructions, time, bash/pwsh, fs, search, jobs, skills,
+# compaction).
 - insert:
     - id: preset-agent-hub-member
       name: '@deepseek-ai/dsh-agent-preset'

@@ -37,6 +37,9 @@
       "inject": []
     }
   },
+  "scripts": {
+    "test:acceptance": "node scripts/check-locale-consistency.mjs && node scripts/security-acceptance.mjs && node scripts/l301-replay-acceptance.mjs"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",

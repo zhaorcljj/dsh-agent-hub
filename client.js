@@ -274,6 +274,8 @@ window.__ModuleLoader__.load({
         riskParallelMessage: '并行模式下多个成员会同时执行，可能并发修改文件或消耗资源。确认开启并行模式？',
         riskAcpTitle: '确认添加 ACP 成员',
         riskAcpMessage: '成员定义「{name}」为 ACP 类型：它不受 DSH 沙箱保护，会继承环境变量并占用 worktree 磁盘。确认添加？',
+        riskAcpFullTitleAdd: '确认为成员开启完全权限',
+        riskAcpFullMessageAdd: '成员「{name}」为 ACP 类型：完全权限会自动处理其权限请求（仅在提供 allow_once 时自动允许一次，否则自动拒绝或取消，不弹审批卡），且不在 DSH 沙箱内，可访问工作区外文件并继承环境变量。确认为新增成员开启完全权限？',
         riskAcpFullTitle: '确认切换完全权限',
         riskAcpFullMessage: '成员「{name}」为 ACP 类型：完全权限会自动处理其权限请求（仅在提供 allow_once 时自动允许一次，否则自动拒绝或取消，不弹审批卡），且不在 DSH 沙箱内，可访问工作区外文件并继承环境变量。确认切换为完全权限？',
         riskConfirm: '确认',
@@ -346,6 +348,7 @@ window.__ModuleLoader__.load({
         approvalStatus_expired: '已过期',
         approvalStatus_unavailable: '选项不可用',
         approvalNoOptions: '没有可用的审批选项',
+        approvalPreset: '权限档位：{preset}',
         approvalTool: '工具：{name}',
         approvalSource: '来源：{source}',
         approvalDescription: '说明：{text}',
@@ -522,6 +525,8 @@ window.__ModuleLoader__.load({
         riskParallelMessage: 'In parallel mode multiple members run at the same time and may modify files or consume resources concurrently. Enable parallel mode?',
         riskAcpTitle: 'Confirm ACP member',
         riskAcpMessage: 'Definition "{name}" is an ACP member: it is not sandboxed by DSH, inherits environment variables and uses worktree disk space. Add it?',
+        riskAcpFullTitleAdd: 'Confirm full access for new member',
+        riskAcpFullMessageAdd: 'Member "{name}" is an ACP member: full access automatically handles its permission requests (only allow_once is approved once; otherwise they are rejected or cancelled, with no approval prompt) and is not sandboxed by DSH; it may access files outside the workspace and inherit environment variables. Enable full access when adding this member?',
         riskAcpFullTitle: 'Confirm full access',
         riskAcpFullMessage: 'Member "{name}" is an ACP member: full access automatically handles its permission requests (only allow_once is approved once; otherwise they are rejected or cancelled, with no approval prompt) and is not sandboxed by DSH; it may access files outside the workspace and inherit environment variables. Switch to full access?',
         riskConfirm: 'Confirm',
@@ -594,6 +599,7 @@ window.__ModuleLoader__.load({
         approvalStatus_expired: 'Expired',
         approvalStatus_unavailable: 'Option unavailable',
         approvalNoOptions: 'No approval options available',
+        approvalPreset: 'Permission preset: {preset}',
         approvalTool: 'Tool: {name}',
         approvalSource: 'Source: {source}',
         approvalDescription: 'Details: {text}',
@@ -1238,6 +1244,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontWeight: 600 } }, t('approval') + (approval.title ? ' · ' + approval.title : '')),
           h(Chip, { style: { color: pending ? COLORS.warn : COLORS.secondary } }, pending ? (expired ? t('approvalExpired') : statusText) : statusText)),
         h('div', { style: { fontSize: 12, color: COLORS.secondary } }, name),
+        approval.preset ? h('div', { style: { fontSize: 11, color: COLORS.tertiary }, 'data-testid': 'approval-preset-' + approval.id }, T('approvalPreset', { preset: approval.preset })) : null,
         approval.toolName ? h('div', { style: { fontSize: 12 } }, T('approvalTool', { name: approval.toolName })) : null,
         approval.description ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('approvalDescription', { text: approval.description })) : null,
         approval.source ? h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, T('approvalSource', { source: approval.source === 'acp' ? 'ACP' : 'DSH' })) : null,
@@ -1678,12 +1685,13 @@ window.__ModuleLoader__.load({
           refreshBoot()
         } catch (err) { notifyError(err) }
       }
-      async function confirmRisk(details) {
+      async function confirmRisk(details, action) {
         const scope = details && details.scope === 'acp'
           ? 'acp'
           : details && details.scope === 'acp-full'
             ? 'acp-full'
             : 'parallel'
+        const isAdd = action === 'add'
         const rid = roomIdRef.current
         if (!rid) return false
         const definition = scope === 'acp' || scope === 'acp-full'
@@ -1692,10 +1700,16 @@ window.__ModuleLoader__.load({
         const name = definition ? (definition.displayName || definition.id) : (details && details.definitionId ? details.definitionId : '')
         const ok = await ask({
           type: 'confirm',
-          title: scope === 'acp' ? t('riskAcpTitle') : scope === 'acp-full' ? t('riskAcpFullTitle') : t('riskParallelTitle'),
+          title: scope === 'acp'
+            ? t('riskAcpTitle')
+            : scope === 'acp-full'
+              ? t(isAdd ? 'riskAcpFullTitleAdd' : 'riskAcpFullTitle')
+              : t('riskParallelTitle'),
           message: scope === 'acp'
             ? T('riskAcpMessage', { name: name })
-            : scope === 'acp-full' ? T('riskAcpFullMessage', { name: name }) : t('riskParallelMessage'),
+            : scope === 'acp-full'
+              ? T(isAdd ? 'riskAcpFullMessageAdd' : 'riskAcpFullMessage', { name: name })
+              : t('riskParallelMessage'),
           confirmLabel: t('riskConfirm'),
           danger: true,
         })
@@ -1845,7 +1859,7 @@ window.__ModuleLoader__.load({
             } catch (err) {
               if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details
                 && (err.details.scope === 'acp' || err.details.scope === 'acp-full')) {
-                const ok = await confirmRisk(err.details)
+                const ok = await confirmRisk(err.details, 'add')
                 if (ok) continue
               }
               notifyError(err)
@@ -1868,7 +1882,7 @@ window.__ModuleLoader__.load({
           notify('ok', t('memberUpdated')); kick()
         } catch (err) {
           if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'acp-full') {
-            const ok = await confirmRisk(err.details)
+            const ok = await confirmRisk(err.details, 'switch')
             if (ok) {
               try { await attempt(); notify('ok', t('memberUpdated')); kick() } catch (e2) { notifyError(e2); kick() }
             } else notifyError(err)

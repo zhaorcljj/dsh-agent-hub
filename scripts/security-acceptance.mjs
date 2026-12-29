@@ -66,6 +66,12 @@ const DEFS = [
     acp: { command: process.execPath, args: ['-e', ''] },
     models: [],
   },
+  {
+    id: 'fake-acp-full-default', type: 'acp', displayName: 'Fake ACP Full Default',
+    acp: { command: process.execPath, args: ['-e', ''] },
+    models: [],
+    defaultTier: 'full',
+  },
   { id: 'fake-dsh', type: 'dsh', displayName: 'Fake DSH' },
 ]
 await writeFile(join(dataDir, 'definitions.json'), JSON.stringify(DEFS, null, 2) + '\n')
@@ -184,6 +190,15 @@ try {
     })
     check('chunked oversized body -> 413', statusOf(raw) === 413, raw.slice(0, 200))
     check('chunked oversized body response close', hasClose(raw), raw.slice(0, 300))
+
+    // A normal chunked request has no Content-Length to pre-check; it is
+    // buffered under the body limits, then validated (Content-Type/JSON) after
+    // the body is read.
+    const okBody = JSON.stringify({ workspaceId: 'ws1' })
+    const okHeader = 'POST /agent-hub/api/rooms HTTP/1.1\r\nHost: 127.0.0.1\r\nx-test-peer: owner\r\n'
+      + 'Content-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n'
+    const okRaw = await rawExchange(`${okHeader}${okBody.length.toString(16)}\r\n${okBody}\r\n0\r\n\r\n`, { waitMs: 5000 })
+    check('chunked JSON body accepted after body read', statusOf(okRaw) === 200, okRaw.slice(0, 200))
   }
 
   // ---- E. slow body -> BODY_TIMEOUT_MS (30s) ----
@@ -236,6 +251,19 @@ try {
   check('add full ACP member accepted after acp-full confirmation', r.status === 200 && r.json?.data?.member?.permissionTier === 'full', r)
   r = await api('PATCH', `/api/rooms/${roomA}/members/${acpMemberId}`, { permissionTier: 'full' })
   check('ACP member switch to full accepted after acp-full confirmation', r.status === 200 && r.json?.data?.member?.permissionTier === 'full', r)
+
+  // A definition whose defaultTier is already full: adding a member without an
+  // explicit permissionTier still needs the acp and acp-full confirmations.
+  r = await api('POST', `/api/rooms/${roomA}/members`, { definitionId: 'fake-acp-full-default' })
+  check('add ACP member with definition defaultTier=full requires acp confirmation', r.status === 409 && r.json?.error?.code === 'RISK_CONFIRMATION_REQUIRED', r)
+  r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'acp', definitionId: 'fake-acp-full-default' }, { headers: { 'idempotency-key': 'm7-sec-rc-def-full-acp' } })
+  check('ACP risk confirmation for defaultTier full definition accepted', r.status === 200 && r.json?.ok === true, r)
+  r = await api('POST', `/api/rooms/${roomA}/members`, { definitionId: 'fake-acp-full-default' })
+  check('add ACP member with definition defaultTier=full requires acp-full confirmation', r.status === 409 && r.json?.error?.code === 'RISK_CONFIRMATION_REQUIRED' && r.json?.error?.details?.scope === 'acp-full' && r.json?.error?.details?.definitionId === 'fake-acp-full-default', r)
+  r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'acp-full', definitionId: 'fake-acp-full-default' }, { headers: { 'idempotency-key': 'm7-sec-rc-def-full-acp-full' } })
+  check('acp-full risk confirmation for defaultTier full definition accepted', r.status === 200 && r.json?.ok === true, r)
+  r = await api('POST', `/api/rooms/${roomA}/members`, { definitionId: 'fake-acp-full-default' })
+  check('add ACP member with definition defaultTier=full accepted with full tier', r.status === 200 && r.json?.data?.member?.permissionTier === 'full', r)
 
   // parallel turns without confirmation on a fresh room
   r = await api('POST', '/api/rooms', { workspaceId: 'ws1' })

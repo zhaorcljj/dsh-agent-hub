@@ -43,6 +43,7 @@
 | --- | --- | --- |
 | 移交 | handoff | 把整理好的结论注入目标会话：只向目标会话**追加一条 user 消息**，**不自动分派、不接力、不触发 team 执行**。目标仅限同一工作区、未归档、非 subagent/side 的会话。消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记。 |
 | 移交目标 | handoff target | 已有会话或新建会话；选择已有会话时需确认目标实际 agent preset（`acknowledgedAgentPreset`）与展示值一致，否则返回 409 `PRESET_CONFIRM_REQUIRED`。已归档目标需先在 DSH 取消归档。 |
+| minimal 墓碑 | minimal tombstone | handoff 记录正文被裁剪（超过保留期/条数）后只保留幂等元数据（最多 100 条）：重放该 requestId 返回 `replayed` 且 `minimal: true`、`body` 为空；非 minimal 墓碑按原记录重放。过期/淘汰后同 requestId 不再有 409 冲突保护。 |
 | `@成员` | mention | 发消息时用 `@成员` 指定发言者；不 `@` 时按成员列表顺序全员发言。 |
 
 ## 数据与完整性
@@ -55,6 +56,6 @@
 | 临时 ACP / 临时会话 record | `temporaryAcpRecords` | 成员主 ACP 记录无法复用（如会话/模式不匹配）时启动的独立 ACP 会话记录，保存在房间数据中（最多保留 64 条）。随插件关闭、成员断开/移除、房间删除一并终止并从房间记录移除。 |
 | 数据目录 | `dataDir` | 插件数据根目录，默认 `$DSH_HOME/data/agent-hub`（未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`）；可用 Config `dataDir` 覆盖。含 `definitions.json`、`rooms.json`、`rooms/`（含 `.orphan/` 隔离区）、`homes/`、`logs/`、`version.json`、`reconcile-state.json` 等。 |
 | 单实例锁 | `hub.lock` | 位于数据目录的排他锁文件，记录 `{pid, starttime, bootId}` 与内部校验字段 `token`（不对外暴露）。同一数据目录只支持一个 DSH 实例；冲突时 `bootstrap` 返回 `locked: true` 与占锁信息，写路由返回 409 `LOCKED`，不自动强杀。正常退出释放；强杀后残留于下次启动被回收并告警。 |
-| 启动对账 | startup reconciliation | 插件启动时对上次未完成数据的修复：遗留 pending 审批置 `expired`（正常关闭落盘 `cancelled` 的保持）、未完成轮次置 `failed`（「重启中断」）、`created` 状态 worktree 置 `left` 并告警、成员状态复位、遗留 ACP 进程只告警不自动 kill。告警持久化在 `reconcile-state.json`（最多 200 条，自动淘汰最早；告警需人工处理，入口见 `bootstrap.startupWarnings`）。 |
+| 启动对账 | startup reconciliation | 插件启动时对上次未完成数据的修复：遗留 pending 审批置 `expired`（正常关闭落盘 `cancelled` 的保持）、未完成轮次置 `failed`（「重启中断」）、`created` 状态 worktree 置 `left` 并告警、成员状态复位、遗留 ACP 进程只告警不自动 kill。告警持久化在 `reconcile-state.json`（最多 200 条，自动淘汰最早；告警需人工处理，入口见 `bootstrap.startupWarnings`）。归档/释放失败的任务持久化在该文件 `cleanupTasks` 中，由 `reconcileIntervalMs`（默认 15s）周期重试，全房空闲且无待处理任务时跳过扫描。 |
 | 工作区状态 | `workspaceState` | 房间对所属工作区可用性的判断：`ok`、`missing-dir`（工作区目录缺失）、`deleted`（工作区已删除）。后两者房间只读（`stale`），写路由返回 410；`missing-dir` 在目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）。 |
 | 断开 / 移除 / 删除 | disconnect / remove / delete | 三个破坏性层级：**断开**只释放进程/会话（DSH 保留会话可 resume，ACP 下次从房间历史重建）；**移除**从房间移除成员并归档 DSH 隐藏会话；**删除**删除整个房间及其数据。各层级影响详见 [生命周期矩阵](lifecycle.md)。 |
