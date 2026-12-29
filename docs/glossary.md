@@ -34,7 +34,7 @@
 | --- | --- | --- |
 | 权限三档 | `follow` / `ask` / `full` | 每个成员独立的权限档，中文为「跟随」「询问」「完全」（与客户端 UI 标签一致）。具体行为因成员类型（DSH / ACP）而异，详见 README「安全须知」。 |
 | 权限请求 / 审批 | Approval | 成员请求执行需要审批的操作时生成的待决项，存于房间的 `approvals.json`。状态：`pending` / `allowed` / `rejected` / `cancelled` / `expired` / `unavailable`。审批等待默认 5 分钟（`approvalTimeoutMs`），超时按 fail-closed 处理。 |
-| 风险确认 | `riskConfirmations` | 房间级确认状态：`{ acp: definitionId[], acpFull: definitionId[], parallel: boolean }`。首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需确认（acp 与 acp-full 按 definitionId 独立确认）；通过 `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改。缓存于房间数据，切回 `serial` 会清 `parallel` 确认。 |
+| 风险确认 | `riskConfirmations` | 房间级确认状态：`{ acp: definitionId[], acpFull: definitionId[], parallel: boolean }`。首次启用某个 ACP 定义、ACP 成员权限档新增为 `full` 或首次切到 `full`、首次切到 `parallel` 前需确认（acp 与 acp-full 按 definitionId 独立确认）；通过 `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改。缓存于房间数据，切回 `serial` 会清 `parallel` 确认。 |
 | 审批防自动放行 | fail-closed | 超时、不可用、无 `allow_once` 等情况一律拒绝/取消，不自动允许。ACP `full` 档仅选 `allow_once` 并传 CLI 完全权限参数；DSH `full` 档使用 `approval: never`（需审批的操作自动拒绝）。 |
 
 ## 交接与消息

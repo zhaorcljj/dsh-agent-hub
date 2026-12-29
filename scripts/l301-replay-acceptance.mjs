@@ -127,6 +127,20 @@ try {
   const { room: room4 } = await storeA.createRoom({ workspaceId: 'ws1', title: 'M7 L301 tomb', requestId: 'm7-create-tomb' })
   await storeA.deleteRoom(room4.id)
   check('setup createRoom tombstone via deleteRoom', true)
+  // L-333: legacy createRoom canonicals recorded before acpFull existed still replay.
+  const legacyState = storeA.requireState(room3Id)
+  delete legacyState.room.createdRequest.settings.riskConfirmations.acpFull
+  await storeA.commitRoom(legacyState, legacyState.room)
+  const legacyAlive = await storeA.createRoom(createReq)
+  check('L-333 legacy createdRequest without acpFull replays', legacyAlive?.replayed === true && legacyAlive?.room?.id === room3Id, legacyAlive?.room?.id)
+  const tombKey = 'room:m7-create-tomb'
+  const tombEntry = storeA.createdRequests.get(tombKey)
+  if (tombEntry?.canonical?.settings?.riskConfirmations) {
+    delete tombEntry.canonical.settings.riskConfirmations.acpFull
+    await storeA.persistCreatedRequests()
+  }
+  const legacyTomb = await expectError(storeA.createRoom({ workspaceId: 'ws1', title: 'M7 L301 tomb', requestId: 'm7-create-tomb' }))
+  check('L-333 legacy tombstone canonical without acpFull replays 410 STALE', legacyTomb instanceof HubError && legacyTomb.code === ErrorCodes.STALE && legacyTomb.status === 410, legacyTomb && { code: legacyTomb.code, status: legacyTomb.status })
   const { member: memberTomb } = await storeA.addMember(roomId, { definitionId: 'dsh-implementer', name: 'm7 tomb member' }, { requestId: 'm7-add-tomb' })
   await storeA.removeMember(roomId, memberTomb.id, { requestId: 'm7-remove-tomb' })
   check('setup addMember tombstone via removeMember', true)

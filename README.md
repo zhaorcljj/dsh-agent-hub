@@ -1,8 +1,6 @@
 # DSH Agent Hub（工作区级多 Agent 协作插件）
 
-> 状态（2026-12-28）：**v1 验收收口**。M0–M6 已完成并收口；M7 的发布元数据、本地打包、真实 DSH Web/Desktop 验证与文档收口已完成（阶段 01/02，阶段 03 修复批已复测）。正式构建/官方包复验与 `npm publish` 尚未执行，发布前不宣称正式支持 Desktop。本包 `version` 为 `1.0.0`，尚未发布到包 registry（未发布前请用 `file:<目录>` 安装）。
->
-> 平台声明：v1 仅在 **Linux** 启用；Linux + DSH Web 为目标平台。Linux Desktop 使用独立的 `desktop` profile，**M0-15 Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**。macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
+> 支持范围：v1 仅在 **Linux** 启用；Linux + DSH Web 为目标平台。Linux Desktop 可用但验证覆盖有限，正式发布前不宣称正式支持；macOS 理论可行但未验证，Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
 
 DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**群聊为入口的多 Agent 协作：同一工作区可以有多个群聊房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「群聊」+ 主区独立面板。
 
@@ -121,7 +119,7 @@ Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 1. 在 DSH 中创建或选择一个工作区（Workspace）。
 2. 侧栏点「群聊」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
 3. 点「+ 新建群聊」，一个工作区可建多个房间。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。**首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需先确认风险**：作用域 `riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`；ACP 与 ACP full 均按 `definitionId` 逐个确认（独立，不沿用），`parallel` 为布尔。确认通过独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /agent-hub/api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], acpFull: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；服务端门控入口包含创建房间、`PATCH`、执行轮次，添加 ACP 成员（`POST /agent-hub/api/rooms/:roomId/members` 前需先完成该 ACP 定义的风险确认），以及将 ACP 成员权限档首次切到 `full`（`PATCH /agent-hub/api/rooms/:roomId/members/:memberId` 前需先完成该定义 `acp-full` 风险确认）。未确认返回 409 `RISK_CONFIRMATION_REQUIRED`，请求非法返回 400 `RISK_CONFIRMATION_INVALID`。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。**首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需先确认风险**：作用域 `riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`；ACP 与 ACP full 均按 `definitionId` 逐个确认（独立，不沿用），`parallel` 为布尔。确认通过独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /agent-hub/api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], acpFull: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；服务端门控入口包含创建房间、`PATCH`、执行轮次，添加 ACP 成员（`POST /agent-hub/api/rooms/:roomId/members` 前需先完成该 ACP 定义的风险确认），以及将 ACP 成员权限档首次切到 `full`（`PATCH /agent-hub/api/rooms/:roomId/members/:memberId` 前需先完成该定义 `acp-full` 风险确认）；添加权限档为 `full` 的 ACP 成员同样需要该定义的 `acp-full` 确认（`POST /agent-hub/api/rooms/:roomId/members` 未确认返回 409，details `{ scope: 'acp-full', definitionId }`，与 `acp` 确认独立）。未确认返回 409 `RISK_CONFIRMATION_REQUIRED`，请求非法返回 400 `RISK_CONFIRMATION_INVALID`。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
 5. 发消息讨论；`@成员` 指定发言者；不 `@` 时全员按成员列表顺序。需要成员动手时用「执行」按钮并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。**注意两个按钮的区别：「发送」发送讨论消息（固定串行讨论，不开启并行 worktree 执行）；「执行」按房间的串行/并行设置运行任务轮次。并行模式下「发送」仍为讨论。**
 6. 讨论出结论后进入「移交」页签（tabsHandoff）→ 手动整理/编辑并确认结论（v1 不自动生成结论草稿）→ 选择目标（同一工作区未归档会话或新建）→ 目标会话的实际 preset 需确认（`acknowledgedAgentPreset` 与 UI 展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→ 点「发起移交」→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档（不自动取消归档）。
 
@@ -176,7 +174,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
   - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，不写死预设名）。
   - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。ACP 成员 `full` 权限档无审批为自动允许（不受沙箱约束），成员设置/成员卡按定义类型显示对应提示，不沿用 DSH 自动拒绝文案。
   - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝；**v1 不提供 `allow_always` / `allow-always`**；没有 `reject_once` 时「拒绝」回 `cancelled`。
-  - ACP `full`：只选择 `allow_once`（没有 `allow_once` 时按 fail-closed 取消）并传 CLI 完全权限参数（如可用）。
+  - ACP `full`：仅自动选择 `allow_once`（允许一次）；没有 `allow_once` 时，有 `reject_once` 则按拒绝处理，否则按 fail-closed 取消；不提供 `allow_always`；并传 CLI 完全权限参数（如可用）。
 - **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），成员执行步骤超时默认 10 分钟（`turnTimeoutMs`，按每次 DSH/ACP 的 prompt 执行等待计，不覆盖审批等待）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；执行步骤超时按取消处理并如实呈现超时，不伪造结论。
 - DSH sandbox 只限制写（workspace 与 `/tmp`），不限制读：成员可以读本机其他可读文件，包括 `$DSH_HOME` 下的配置。ACP 子进程以当前用户完整权限运行，不受 DSH sandbox 约束，并继承 `process.env`（可能含凭据类环境变量）。需要强隔离请使用容器或独立用户（v1 不做）。
 - 成员家目录（`SOUL.md` / `AGENTS.md` / `MEMORY.md`）由用户/宿主维护；v1 不提供面板内读写 API/UI，成员设置只显示并复制路径，用户手动编辑文件、下一轮生效。系统提示约定成员不写家目录，但该约定不是隔离：DSH 的 `workspace-write` / `read-only` 成员在沙箱层面写不了该路径，`full` 档、`follow` 实际更宽 preset 以及 ACP 子进程（完整用户权限）都可以写。
@@ -185,7 +183,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **日志与脱敏**：成员诊断日志位于 `$DSH_HOME/data/agent-hub/logs/<memberId>.log`（随 `dataDir`），保留 ACP stderr 尾部及 DSH 成员失败短消息（≤200 行、脱敏）；probe 诊断日志位于 `$DSH_HOME/data/agent-hub/logs/probe-<definitionId>.log`；运行操作与写失败日志位于 `logs/hub.log`；错误响应只返回安全 code 与短消息，详细诊断只进本地脱敏日志，不回显内部路径/堆栈。
 - **审计口径**：v1 **没有独立审计存储/API**；审批决定写入 `approvals.json` 并记录到本地脱敏日志；不新增独立审计，不删除现有记录（审计/合规导出不在 v1）。
 - HTTP API 只接受 DSH owner 调用，依赖 DSH Web 网关的 auth 与 Origin 防护；不接受客户端传入命令或 cwd。
-- **风险确认**：首次启用 ACP 成员（`riskConfirmations.acp` 按 `definitionId`）、ACP 成员权限档首次切到 `full`（`riskConfirmations.acpFull` 按 `definitionId`）或首次切到 `parallel`（布尔）时需先确认风险；作用域、API、门控入口与 409/400 语义见「使用流程」第 4 步。确认状态持久化。
+- **风险确认**：首次启用 ACP 成员（`riskConfirmations.acp` 按 `definitionId`）、ACP 成员权限档新增即为 `full` 或首次切到 `full`（`riskConfirmations.acpFull` 按 `definitionId`）或首次切到 `parallel`（布尔）时需先确认风险；作用域、API、门控入口与 409/400 语义见「使用流程」第 4 步。确认状态持久化。
 
 ## 数据位置与清理
 
@@ -280,7 +278,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 404 | 不存在 | 房间/成员/轮次/审批/handoff 目标、agent preset 等资源不存在 |
 | 405 | `METHOD_NOT_ALLOWED` | 路径存在但 HTTP 方法不允许 |
 | 409 | `LOCKED` | 数据目录已被其他 DSH 实例占用（写路由；`bootstrap` 返回 HTTP 200 且 `locked:true` 与占锁信息） |
-| 409 | `RISK_CONFIRMATION_REQUIRED` | 未确认 ACP 定义 / `parallel` 而创建房间、`PATCH`、执行轮次或添加 ACP 成员 |
+| 409 | `RISK_CONFIRMATION_REQUIRED` | 未确认 ACP 定义 / `parallel` 而创建房间、`PATCH`、执行轮次或添加 ACP 成员；未确认 `acp-full` 而添加 full ACP 成员或切到 full |
 | 409 | `PRESET_CONFIRM_REQUIRED` | handoff 目标会话实际 preset 与 `acknowledgedAgentPreset` 不一致 |
 | 409 | `DEFINITIONS_UNCONFIRMED` | definitions 运行中变化/损坏/未确认（`paused`；不含 `first-load`）时，ACP spawn 或 probe 被拒 |
 | 409 | `IDEMPOTENCY_CONFLICT` / `APPROVAL_ALREADY_DECIDED` / `APPROVAL_EXPIRED` / `APPROVAL_OPTION_UNAVAILABLE` | 同一幂等键不同请求体；重复审批决策、审批已过期或所选审批选项不可用 |
@@ -323,11 +321,11 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 ## 开发与测试入口
 
 - 运行依赖：Node `^24.22.3 || >=26.13.1`；`npm ci`（或 `npm install`）按 `package-lock.json` 安装 `@agentclientprotocol/sdk@1.4.0`、`zod@4.6.7`（`npm audit` 当前 0 漏洞）。
-- **验收脚本**（随仓库提供，在系统临时目录运行、不写仓库数据目录）：
+- **验收脚本**（随仓库与发布包提供，在系统临时目录运行、不写仓库数据目录）：
   ```bash
   node scripts/check-locale-consistency.mjs  # client.js 内联文案与 locale/*.json 一致性
-  node scripts/security-acceptance.mjs       # owner/内容类型/413/慢体/风险门控/安全响应头检查（34 项）
-  node scripts/l301-replay-acceptance.mjs    # 终态/墓碑幂等重放与写门边界（88 项）
+  node scripts/security-acceptance.mjs       # owner/内容类型/413/慢体/风险门控/安全响应头检查（36 项）
+  node scripts/l301-replay-acceptance.mjs    # 终态/墓碑幂等重放与写门边界（90 项）
   ```
   脚本输出 `passed`/`failed` 计数，失败时以非零退出码结束。
 - **真实 DSH 验证**：使用**隔离 `DSH_HOME`** + 隔离 profile（如 `spike`），例如 `DSH_HOME=/tmp/hub-test-dsh dsh plugin --profile spike add file:.`（先创建 profile 目录/初始化），不要污染默认 `~/.dsh`；已实测 `dsh plugin --profile <隔离profile> add file:<dir>`、启动/重启/升级/回滚/卸载/重装与 Config 校验失败表现。Web profile 实测请用 `--profile web`；Desktop 先完全退出再对 `desktop` 执行。

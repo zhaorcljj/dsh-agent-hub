@@ -183,7 +183,7 @@ window.__ModuleLoader__.load({
         tier_ask: '询问',
         tier_full: '完全',
         noApprovalNotice: '无审批：需要审批的操作会自动拒绝，不会自动放行。',
-        noApprovalAcpFullNotice: '完全权限：ACP 成员不在 DSH 沙箱内，权限请求会自动允许（包括一次或永久），可访问工作区外文件并继承环境变量。',
+        noApprovalAcpFullNotice: '完全权限：ACP 成员不在 DSH 沙箱内，权限请求会自动处理（仅在提供 allow_once 时自动允许一次，否则自动拒绝或取消，不弹审批卡），可访问工作区外文件并继承环境变量。',
         personaOverride: '人格覆盖',
         personaPlaceholder: '留空则不覆盖（无法通过此表单清空已有覆盖）',
         homeDir: '家目录',
@@ -274,7 +274,7 @@ window.__ModuleLoader__.load({
         riskAcpTitle: '确认添加 ACP 成员',
         riskAcpMessage: '成员定义「{name}」为 ACP 类型：它不受 DSH 沙箱保护，会继承环境变量并占用 worktree 磁盘。确认添加？',
         riskAcpFullTitle: '确认切换完全权限',
-        riskAcpFullMessage: '成员「{name}」为 ACP 类型：完全权限会自动允许其权限请求（一次或永久），且不在 DSH 沙箱内，可访问工作区外文件并继承环境变量。确认切换为完全权限？',
+        riskAcpFullMessage: '成员「{name}」为 ACP 类型：完全权限会自动处理其权限请求（仅在提供 allow_once 时自动允许一次，否则自动拒绝或取消，不弹审批卡），且不在 DSH 沙箱内，可访问工作区外文件并继承环境变量。确认切换为完全权限？',
         riskConfirm: '确认',
         lockedBanner: '另一个 Agent Hub 实例正在使用该数据目录，当前处于只读状态。',
         startupWarnings: '启动警告',
@@ -430,7 +430,7 @@ window.__ModuleLoader__.load({
         tier_ask: 'Ask',
         tier_full: 'Full',
         noApprovalNotice: 'No approvals: operations that require approval are automatically rejected and never auto-approved.',
-        noApprovalAcpFullNotice: 'Full access: ACP members are not sandboxed by DSH; their permission requests are automatically approved (once or always), and they may access files outside the workspace and inherit environment variables.',
+        noApprovalAcpFullNotice: 'Full access: ACP members are not sandboxed by DSH; their permission requests are handled automatically (only allow_once is approved once; otherwise they are rejected or cancelled, with no approval prompt), and they may access files outside the workspace and inherit environment variables.',
         personaOverride: 'Persona override',
         personaPlaceholder: 'Leave blank to keep unchanged (cannot clear existing override here)',
         homeDir: 'Home directory',
@@ -521,7 +521,7 @@ window.__ModuleLoader__.load({
         riskAcpTitle: 'Confirm ACP member',
         riskAcpMessage: 'Definition "{name}" is an ACP member: it is not sandboxed by DSH, inherits environment variables and uses worktree disk space. Add it?',
         riskAcpFullTitle: 'Confirm full access',
-        riskAcpFullMessage: 'Member "{name}" is an ACP member: full access automatically approves its permission requests (once or always) and is not sandboxed by DSH; it may access files outside the workspace and inherit environment variables. Switch to full access?',
+        riskAcpFullMessage: 'Member "{name}" is an ACP member: full access automatically handles its permission requests (only allow_once is approved once; otherwise they are rejected or cancelled, with no approval prompt) and is not sandboxed by DSH; it may access files outside the workspace and inherit environment variables. Switch to full access?',
         riskConfirm: 'Confirm',
         lockedBanner: 'Another Agent Hub instance is using this data directory; the UI is read-only.',
         startupWarnings: 'Startup warnings',
@@ -1551,7 +1551,10 @@ window.__ModuleLoader__.load({
       // (readonly) rooms: stale missing-dir/deleted rooms may still disconnect
       // (server passes allowStale:true there).
       const canManageRoom = !!(room && !bootLocked)
-      const canDisconnect = !!(room && !bootLocked && !readonly)
+      // Stale (deleted/missing-dir) rooms keep disconnect enabled; corrupted or
+      // oversized rooms (readonly for data reasons) reject it (410 ROOM_READONLY).
+      const staleReadonly = !!(readonly && (readonly.reason === 'deleted' || readonly.reason === 'missing-dir'))
+      const canDisconnect = !!(room && !bootLocked && (!readonly || staleReadonly))
       const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
 
       // auto-scroll message list when near bottom or room changed
@@ -1832,15 +1835,21 @@ window.__ModuleLoader__.load({
         }
         setBusy(true)
         try {
-          await attempt()
-          notify('ok', t('memberAdded')); kick()
-        } catch (err) {
-          if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details && err.details.scope === 'acp') {
-            const ok = await confirmRisk(err.details)
-            if (ok) {
-              try { await attempt(); notify('ok', t('memberAdded')); kick() } catch (e2) { notifyError(e2); kick() }
-            } else notifyError(err)
-          } else notifyError(err)
+          for (let tries = 0; tries < 4; tries += 1) {
+            try {
+              await attempt()
+              notify('ok', t('memberAdded')); kick()
+              return
+            } catch (err) {
+              if (err && err.code === 'RISK_CONFIRMATION_REQUIRED' && err.details
+                && (err.details.scope === 'acp' || err.details.scope === 'acp-full')) {
+                const ok = await confirmRisk(err.details)
+                if (ok) continue
+              }
+              notifyError(err)
+              return
+            }
+          }
         } finally { setBusy(false) }
       }
       async function editMemberAction(member) {

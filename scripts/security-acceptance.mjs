@@ -12,7 +12,7 @@
  * Host-level Origin/Host/auth/slow-header behaviour lives in the DSH webServer
  * and is verified against a real DSH in the M7 phase-02 acceptance run.
  *
- * Run: node .tmp/m7-kickoff/scripts/security-acceptance.mjs
+ * Run: node scripts/security-acceptance.mjs
  */
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
@@ -220,10 +220,14 @@ try {
   r = await api('POST', `/api/rooms/${roomA}/members`, { definitionId: 'fake-acp' })
   check('add ACP member accepted after confirmation', r.status === 200 && typeof r.json?.data?.member?.id === 'string', r)
   const acpMemberId = r.json?.data?.member?.id
+  r = await api('POST', `/api/rooms/${roomA}/members`, { definitionId: 'fake-acp', name: 'Full', permissionTier: 'full' })
+  check('add full ACP member without acp-full confirmation rejected 409', r.status === 409 && r.json?.error?.code === 'RISK_CONFIRMATION_REQUIRED' && r.json?.error?.details?.scope === 'acp-full', r)
   r = await api('PATCH', `/api/rooms/${roomA}/members/${acpMemberId}`, { permissionTier: 'full' })
   check('ACP member switch to full without acp-full confirmation rejected 409', r.status === 409 && r.json?.error?.code === 'RISK_CONFIRMATION_REQUIRED' && r.json?.error?.details?.scope === 'acp-full', r)
   r = await api('POST', `/api/rooms/${roomA}/risk-confirmations`, { kind: 'acp-full', definitionId: 'fake-acp' }, { headers: { 'idempotency-key': 'm7-sec-rc-acp-full' } })
   check('acp-full risk confirmation accepted', r.status === 200 && r.json?.ok === true, r)
+  r = await api('POST', `/api/rooms/${roomA}/members`, { definitionId: 'fake-acp', name: 'Full', permissionTier: 'full' })
+  check('add full ACP member accepted after acp-full confirmation', r.status === 200 && r.json?.data?.member?.permissionTier === 'full', r)
   r = await api('PATCH', `/api/rooms/${roomA}/members/${acpMemberId}`, { permissionTier: 'full' })
   check('ACP member switch to full accepted after acp-full confirmation', r.status === 200 && r.json?.data?.member?.permissionTier === 'full', r)
 
