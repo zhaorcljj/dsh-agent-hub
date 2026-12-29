@@ -5,7 +5,7 @@
 | 文档 | 内容 | 状态 |
 | --- | --- | --- |
 | [install.md](install.md) | 安装与启用图文步骤：前置检查、命令行/插件页安装、Desktop 步骤（自构建 AppImage 已验证）、验证点、首次使用流程、4 个截图占位、升级与回滚 | 已按 `package.json`、`cordis.patch.yml`、DSH `dsh plugin` 行为核对 |
-| [lifecycle.md](lifecycle.md) | 生命周期矩阵：创建房间/删除房间/移除成员/断开成员/禁用/卸载/宿主重启（正常与 `kill -9`）对 ACP（含临时会话 record）、DSH 成员、running 轮次、pending 队列/审批、worktree、事件监听的影响；停 ACP/exit worktree/清 pending 步骤；删除/移除/断开共用的 lifecycle；已知限制 | 依据 `index.js`、`lib/runtime.js`、`lib/store.js`、`lib/acp.js`、`lib/config.js` 与 HANDOFF/设计文档核对 |
+| [lifecycle.md](lifecycle.md) | 生命周期矩阵：创建房间/删除房间/移除成员/断开成员/禁用/卸载/宿主重启（正常与 `kill -9`）对 ACP（含临时会话 record）、DSH 成员、running 轮次、pending 队列/审批、worktree、事件监听的影响；停 ACP/exit worktree/清 pending 步骤；删除/移除/断开共用的 lifecycle；已知限制 | 依据 `index.js`、`lib/runtime.js`、`lib/store.js`、`lib/acp.js`、`lib/config.js` 与实现核对 |
 | [uninstall.md](uninstall.md) | 卸载步骤：先停/清理再删数据；删除与保留一览；`cordis.patch.yml` 残留与重装须知 | 同上 |
 | [backup-restore.md](backup-restore.md) | 备份与恢复：插件数据目录（含房间数据、家目录）、`$DSH_HOME/storages/workspace.json`、可选 `sessions`；备份/恢复命令、恢复顺序与一致性注意；同机与跨机差异 | 同上；跨机恢复演练未做（v1 已知限制） |
 | [glossary.md](glossary.md) | 术语表：角色、房间、成员、定义、人格、家目录/homeScope、轮次、串行/并行、临时 ACP、pending、审批、handoff、工作区失效状态、锁文件等 | 与 README、设计文档一致 |

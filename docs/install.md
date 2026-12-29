@@ -36,7 +36,7 @@
    ```bash
    dsh plugin --profile web why dsh-plugin-agent-hub
    ```
-3. 启动/重启 DSH Web（`dsh web` 或 `dsh --profile web`）；**(可选)** 在启动前按 README「配置」编辑 `$DSH_HOME/profiles/web/cordis.patch.yml` 覆盖 5 个 Config 字段（不写即使用默认值）。
+3. 启动/重启 DSH Web（`dsh web` 或 `dsh --profile web`）；**(可选)** 在启动前按 README「配置」编辑 `$DSH_HOME/profiles/web/cordis.patch.yml` 覆盖 6 个 Config 字段（不写即使用默认值）。
 4. 在 DSH Web 插件页确认 `dsh-plugin-agent-hub` 显示为已启用（如未启用，打开启用开关；启用/禁用后按 DSH 行为重启或刷新）。
 
 **步骤截图占位（A-1）**：DSH Web 插件页的已安装插件列表，标出 `dsh-plugin-agent-hub` 及其启用开关/版本。（发布时补图）

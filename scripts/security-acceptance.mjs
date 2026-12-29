@@ -1,7 +1,7 @@
 /**
- * M7 BL-M7-01 security/integrity acceptance test (plugin HTTP layer).
+ * Security/integrity acceptance test (plugin HTTP layer).
  *
- * Covers the plugin-owned part of BL-M7-01:
+ * Covers the plugin-owned security/integrity surface:
  *  - owner permission gate (non-owner / missing peer -> 403)
  *  - Content-Type enforcement (non-JSON -> 400, +json allowed, bad JSON -> 400)
  *  - oversized body -> 413 + connection: close (declared Content-Length and chunked)
@@ -10,7 +10,7 @@
  *  - security response headers (nosniff, no-store)
  *
  * Host-level Origin/Host/auth/slow-header behaviour lives in the DSH webServer
- * and is verified against a real DSH in the M7 phase-02 acceptance run.
+ * and is verified against a real DSH during integration acceptance.
  *
  * Run: node scripts/security-acceptance.mjs
  */
@@ -280,7 +280,7 @@ try {
   // ---- G. plugin-level Origin/Host note ----
   r = await api('GET', '/api/bootstrap', undefined, { headers: { origin: 'http://evil.example' } })
   check('authenticated bootstrap still 200 with evil Origin (host owns CSRF/origin policy)', r.status === 200 && r.json?.ok === true, r.status)
-  info('Origin/Host enforcement is the DSH host webServer responsibility; verify against a real DSH in phase-02 acceptance.')
+  info('Origin/Host enforcement is the DSH host webServer responsibility; verify against a real DSH in integration acceptance.')
 
   // ---- H. slow body result ----
   const slowRaw = await slowPromise
@@ -295,7 +295,7 @@ try {
   await rm(wsDir, { recursive: true, force: true })
 }
 
-console.log(`M7 security acceptance: passed=${passed} failed=${failed}`)
+console.log(`Security acceptance: passed=${passed} failed=${failed}`)
 if (failed > 0) {
   for (const f of failures) console.log(` - ${f.name} :: ${typeof f.info === 'string' ? f.info : JSON.stringify(f.info)}`)
   process.exit(1)

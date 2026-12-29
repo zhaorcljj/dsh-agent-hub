@@ -1,5 +1,5 @@
 /**
- * M7 L-301/L-309 replay acceptance: idempotent replay of terminal request records and
+ * Replay acceptance: idempotent replay of terminal request records and
  * persisted handoff tombstones on a locked instance or a read-only (stale)
  * room. Pending replays and same-key-different-body conflicts must still go
  * through the write gate / validation, and replays must not write to disk.
@@ -117,7 +117,7 @@ try {
   const roomId = room.id
   const room2Id = room2.id
 
-  // L-301 createRoom/addMember terminal-record and tombstone fixtures.
+  // createRoom/addMember terminal-record and tombstone fixtures.
   const createReq = { workspaceId: 'ws1', title: 'M7 L301 created', requestId: 'm7-create-alive' }
   const { room: room3 } = await storeA.createRoom(createReq)
   const room3Id = room3.id
@@ -127,12 +127,12 @@ try {
   const { room: room4 } = await storeA.createRoom({ workspaceId: 'ws1', title: 'M7 L301 tomb', requestId: 'm7-create-tomb' })
   await storeA.deleteRoom(room4.id)
   check('setup createRoom tombstone via deleteRoom', true)
-  // L-333: legacy createRoom canonicals recorded before acpFull existed still replay.
+  // Legacy createRoom canonicals recorded before acpFull existed still replay.
   const legacyState = storeA.requireState(room3Id)
   delete legacyState.room.createdRequest.settings.riskConfirmations.acpFull
   await storeA.commitRoom(legacyState, legacyState.room)
   const legacyAlive = await storeA.createRoom(createReq)
-  check('L-333 legacy createdRequest without acpFull replays', legacyAlive?.replayed === true && legacyAlive?.room?.id === room3Id, legacyAlive?.room?.id)
+  check('legacy createdRequest without acpFull replays', legacyAlive?.replayed === true && legacyAlive?.room?.id === room3Id, legacyAlive?.room?.id)
   const tombKey = 'room:m7-create-tomb'
   const tombEntry = storeA.createdRequests.get(tombKey)
   if (tombEntry?.canonical?.settings?.riskConfirmations) {
@@ -140,7 +140,7 @@ try {
     await storeA.persistCreatedRequests()
   }
   const legacyTomb = await expectError(storeA.createRoom({ workspaceId: 'ws1', title: 'M7 L301 tomb', requestId: 'm7-create-tomb' }))
-  check('L-333 legacy tombstone canonical without acpFull replays 410 STALE', legacyTomb instanceof HubError && legacyTomb.code === ErrorCodes.STALE && legacyTomb.status === 410, legacyTomb && { code: legacyTomb.code, status: legacyTomb.status })
+  check('legacy tombstone canonical without acpFull replays 410 STALE', legacyTomb instanceof HubError && legacyTomb.code === ErrorCodes.STALE && legacyTomb.status === 410, legacyTomb && { code: legacyTomb.code, status: legacyTomb.status })
   const { member: memberTomb } = await storeA.addMember(roomId, { definitionId: 'dsh-implementer', name: 'm7 tomb member' }, { requestId: 'm7-add-tomb' })
   await storeA.removeMember(roomId, memberTomb.id, { requestId: 'm7-remove-tomb' })
   check('setup addMember tombstone via removeMember', true)
@@ -149,7 +149,7 @@ try {
   const first = await storeA.removeMember(roomId, missingMemberId, { requestId: termRemoveId })
   check('setup terminal removeMember record', first?.removed === true && first?.already === true && first?.replayed === undefined, first)
 
-  // Six-write-route terminal records (L-309): disconnect, postMessage, postTurns,
+  // Six-write-route terminal records: disconnect, postMessage, postTurns,
   // confirmRisk, decideApproval and beginHandoff.
   const discRes = await storeA.disconnectMember(room3Id, member3.id, { requestId: 'm7-disconnect-1' })
   check('setup disconnectMember record', !!discRes?.member?.id, discRes?.member?.id)
@@ -173,7 +173,7 @@ try {
     decidedBy: 'user', decision: 'allow-once', decisionRequestId: 'm7-approval-1', decidedOptionId: 'opt-allow-once',
   }])
   check('setup decideApproval terminal record', true)
-  // Minimal (huge-body) handoff tombstone for L-322: replay must carry minimal:true.
+  // Minimal (huge-body) handoff tombstone: replay must carry minimal:true.
   const hugeBody = 'X'.repeat(70000)
   const { room: minRoom } = await storeA.createRoom({ workspaceId: 'ws1', title: 'M7 L301 minimal tombstone' })
   const minItems = [handoffRecord(minRoom.id, 'm7-handoff-000', 0, {
@@ -259,7 +259,7 @@ try {
   const mNew = await expectError(storeB.addMember(room3Id, addReq, { requestId: 'm7-add-new-locked' }))
   check('locked new addMember still blocked by write gate (409 LOCKED)', mNew instanceof HubError && mNew.code === ErrorCodes.LOCKED && mNew.status === 409, mNew && { code: mNew.code, status: mNew.status })
 
-  // Six-write-route terminal replays and write-gate checks (L-309).
+  // Six-write-route terminal replays and write-gate checks.
   const dTerm = await storeB.disconnectMember(room3Id, member3.id, { requestId: 'm7-disconnect-1' })
   check('locked replay disconnectMember returns 200 result', dTerm?.replayed === true && dTerm?.member?.id === member3.id, dTerm?.replayed)
   const dNewLocked = await expectError(storeB.disconnectMember(room3Id, member3.id, { requestId: 'm7-new-disconnect-locked' }))
@@ -361,7 +361,7 @@ try {
   check('stale-room new addMember still blocked by write gate (410 STALE)', mNewRo instanceof HubError && mNewRo.code === ErrorCodes.STALE && mNewRo.status === 410, mNewRo && { code: mNewRo.code, status: mNewRo.status })
 
   // Six-write-route replays stay allowed on a stale room (write gate still
-  // blocks new writes); see L-309 / L-329.
+  // blocks new writes).
   const dTermRo = await storeLock.disconnectMember(room3Id, member3.id, { requestId: 'm7-disconnect-1' })
   check('stale-room replay disconnectMember returns 200 result', dTermRo?.replayed === true && dTermRo?.member?.id === member3.id, dTermRo?.replayed)
   const pMsgRo = await storeLock.postMessage(msgRoom.id, { text: 'm7 replay message', mentions: [], requestId: 'm7-msg-1' })
@@ -400,7 +400,7 @@ try {
   const pApprovalNewRo = await expectError(storeLock.decideApproval(room3Id, approvalId, { decision: 'allow-once', requestId: 'm7-new-approval-ro' }))
   check('stale-room new decideApproval still blocked by write gate (410 STALE)', pApprovalNewRo instanceof HubError && pApprovalNewRo.code === ErrorCodes.STALE && pApprovalNewRo.status === 410, pApprovalNewRo && { code: pApprovalNewRo.code, status: pApprovalNewRo.status })
 
-  // L-329 design check: stale missing-dir rooms still allow disconnecting a
+  // Design check: stale missing-dir rooms still allow disconnecting a
   // member (server passes allowStale:true); a corrupted/oversized (state.readonly)
   // room rejects it with 410 ROOM_READONLY.
   const dNewRo = await storeLock.disconnectMember(room3Id, member3.id, { requestId: 'm7-new-disconnect-ro' })
@@ -418,7 +418,7 @@ try {
   await rm(wsPath, { recursive: true, force: true })
 }
 
-console.log(`\nM7 L-301/L-309 replay acceptance: ${passed} passed, ${failed} failed`)
+console.log(`\nReplay acceptance: ${passed} passed, ${failed} failed`)
 if (failed > 0) {
   console.log(JSON.stringify(failures, null, 2))
   process.exitCode = 1
