@@ -8,7 +8,7 @@ DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区
 
 | 文档 | 内容 |
 | --- | --- |
-| [docs/install.md](docs/install.md) | 安装与启用图文步骤（命令行 / 插件页 / Desktop 步骤（自构建 AppImage 已验证）、验证点、首次使用流程、截图占位） |
+| [docs/install.md](docs/install.md) | 安装与启用分步说明（命令行 / 插件页 / Desktop 步骤（自构建 AppImage 已验证）、验证点、首次使用流程、界面检查点） |
 | [docs/lifecycle.md](docs/lifecycle.md) | 生命周期矩阵：创建/删除/禁用/卸载/宿主重启对 ACP（含临时会话 record）、DSH 成员、running 轮次、pending 队列/审批、worktree、事件监听的影响；停 ACP/exit worktree/清 pending 步骤 |
 | [docs/uninstall.md](docs/uninstall.md) | 卸载步骤：先停/清理再删数据；哪些会删、哪些保留 |
 | [docs/backup-restore.md](docs/backup-restore.md) | 备份与恢复：插件数据目录、`$DSH_HOME/storages/workspace.json`、workspace/homeScope 家目录、恢复顺序与一致性注意 |
@@ -59,7 +59,7 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 ## 安装与启用（快速版）
 
-> 完整分步、验证点与截图占位见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
+> 完整分步、验证点与界面检查点见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
 
 **前置**：Linux；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <0.4`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
 
@@ -312,6 +312,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - 每轮只用最近 30 条房间消息作为上下文（房间 settings 的 `historyWindow` 可配），更早历史不会带给成员。
 - 不保存外部 agent 凭据，也不做登录流程；只提示先登录。日志位于 dataDir 的 `logs/` 下并脱敏，但不保证覆盖全部敏感信息；日志、数据路径与凭据分离管理，请勿把凭据写入定义或日志。定义中的 `acp.env` 会明文保存在本地文件，请勿写入不必要凭据。
 - **handoff**：目标仅限同一工作区、未归档、非 subagent/side 的会话；只向目标会话追加一条 user 消息，**不自动分派/接力/team 执行**；已归档目标需先在 DSH 取消归档（不自动取消归档）；v1 不自动生成结论草稿（UI 为「移交」页签/「发起移交」）；不提供独立 team 目标。
+- **handoff 的未知 agent preset**：移交前会核对目标会话的实际 agent preset；若无法确定，移交中止并提示「无法确定目标会话的 agent preset，移交已中止」，不提供未知 preset 的选择/确认/回退流程（待后续版本裁决）。
 - **definitions**：v1 不提供 definitions 写 API/确认 API；文档式管理，停机编辑后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe 与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复回原内容/基线后重新读取即恢复，保持新内容需重启确认；基线缺失（非首次启动）或损坏 fail-closed（修复回原内容/恢复基线即恢复；保持新内容不自动确认，不自动写基线）。
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
