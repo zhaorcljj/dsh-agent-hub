@@ -245,7 +245,7 @@
   "err_APPROVAL_ALREADY_DECIDED": "该审批已被处理",
   "err_APPROVAL_EXPIRED": "该审批已过期",
   "err_APPROVAL_OPTION_UNAVAILABLE": "审批选项当前不可用",
-  "err_UNSUPPORTED_PLATFORM": "DSH Agent Hub v1 仅支持 Linux",
+  "err_UNSUPPORTED_PLATFORM": "DSH Agent Hub 仅支持 Linux 和 Windows",
   "err_SERVICE_UNAVAILABLE": "服务暂不可用",
   "err_STORAGE_ERROR": "数据目录不可写，请检查磁盘空间与权限",
   "err_INTERNAL_ERROR": "内部错误",

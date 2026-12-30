@@ -245,7 +245,7 @@
   "err_APPROVAL_ALREADY_DECIDED": "Approval already decided",
   "err_APPROVAL_EXPIRED": "Approval expired",
   "err_APPROVAL_OPTION_UNAVAILABLE": "Approval option unavailable",
-  "err_UNSUPPORTED_PLATFORM": "DSH Agent Hub v1 supports Linux only",
+  "err_UNSUPPORTED_PLATFORM": "DSH Agent Hub supports Linux and Windows only",
   "err_SERVICE_UNAVAILABLE": "Service unavailable",
   "err_STORAGE_ERROR": "Data directory is not writable; check disk space and permissions",
   "err_INTERNAL_ERROR": "Internal error",

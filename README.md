@@ -1,6 +1,6 @@
 # DSH Agent Hub（工作区级多 Agent 协作插件）
 
-> 支持范围：v1 仅在 **Linux** 启用；Linux + DSH Web 为目标平台。Linux Desktop 可用但验证覆盖有限，正式发布前不宣称正式支持；macOS 理论可行但未验证，Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
+> 支持范围：v1 支持 **Linux 与 Windows** 宿主；Linux + DSH Web/Desktop 已有验证记录，Windows 支持已实现、待 Win10 Desktop 实机验证（验证通过前不宣称正式支持）；macOS 不支持。非 Linux/Windows 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
 
 DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**群聊为入口的多 Agent 协作：同一工作区可以有多个群聊房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「群聊」+ 主区独立面板。
 
@@ -61,7 +61,7 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 > 完整分步、验证点与界面检查点见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
 
-**前置**：Linux；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <=0.4.1-alpha.1`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
+**前置**：Linux 或 Windows（win32）；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <=0.4.1-alpha.1`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
 
 1. 在目标 profile 上安装（未发布前用本地路径）：
    ```bash
@@ -72,9 +72,9 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
    或在 DSH Web 插件页（Plugins → Add plugin）选择本地目录安装。
 2. 启动/重启 DSH Web；在插件页确认 `dsh-plugin-agent-hub` 已启用，侧栏出现「群聊」。
 3. （可选）在启动前编辑 `$DSH_HOME/profiles/web/cordis.patch.yml` 覆盖 Config（见「配置」）。
-4. 验证：已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200；未登录由网关返回 401 纯文本 `unauthorized`；非 Linux 返回 501 `UNSUPPORTED_PLATFORM`。
+4. 验证：已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200；未登录由网关返回 401 纯文本 `unauthorized`；非 Linux/Windows 返回 501 `UNSUPPORTED_PLATFORM`。
 
-Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**）：先打开一次 Desktop 初始化 `desktop` profile → **完全退出** Desktop → 用 Desktop 内置 `dsh` 执行 `dsh plugin --profile desktop add file:<绝对路径>` → 重开 Desktop 在插件页确认启用。不要运行 `dsh --profile desktop`（会被拒绝）；npm 安装的 `dsh` 不能管理 `desktop` profile。
+Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**）：先打开一次 Desktop 初始化 `desktop` profile → **完全退出** Desktop → 用 Desktop 内置 `dsh` 执行 `dsh plugin --profile desktop add file:<绝对路径>` → 重开 Desktop 在插件页确认启用。不要运行 `dsh --profile desktop`（会被拒绝）；npm 安装的 `dsh` 不能管理 `desktop` profile。Windows Desktop 同样使用 Desktop 内置的 `dsh` 管理 `desktop` profile（PowerShell 中把 `<绝对路径>` 换成 `C:\...` 路径）；Windows 支持待 Win10 实机验证。
 
 ## 配置
 
@@ -82,7 +82,7 @@ Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `dataDir` | string | `ctx.get('dshPath')('data','agent-hub')`（等价 `$DSH_HOME/data/agent-hub`；未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`） | 插件数据目录；启动时解析，需可写 |
+| `dataDir` | string | `ctx.get('dshPath')('data','agent-hub')`（宿主提供该服务时）；否则回退到 `$DSH_HOME/data/agent-hub`，未设 `DSH_HOME` 时为 `~/.dsh/data/agent-hub`（如 0.4.0-rc.1 未提供 `dshPath`） | 插件数据目录；启动时解析，需可写 |
 | `lockScope` | `'workspace' \| 'room'` | `'workspace'` | serial 执行锁的作用域 |
 | `turnTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `600000`（10 分钟） | 成员执行步骤超时（仅 DSH/ACP 的 prompt 执行等待，不覆盖审批等待）；由 Hub 自己计时（不依赖宿主超时） |
 | `approvalTimeoutMs` | number（毫秒，正整数，≤ 2147483647） | `300000`（5 分钟） | 审批等待超时；由 Hub 自己计时 |
@@ -90,7 +90,7 @@ Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 | `reconcileIntervalMs` | number（毫秒，1000–2147483647） | `15000`（15 秒） | 启动对账与失败清理任务（归档失败/进程释放失败）的重试周期；全房空闲且无待处理任务时只跳过每房 turn reconcile 调度，仍执行工作区失效探测与 idle handle 释放（清理任务照常重试） |
 
 - `acpHandshakeTimeoutMs` 固定 15000（15 秒），不暴露为 Config；`stopOnlyCurrent` 不暴露；`historyWindow`（默认 30）是房间 settings，不是 Config。
-- `dataDir` 校验：非空字符串（≤4096）、不含 `..` 段；禁止根目录、`$HOME` 及其祖先、`$DSH_HOME` 及系统目录（如 `/etc`、`/usr`、`/bin`、`/boot`、`/proc` 等）、共享可写根（`/tmp` 等）下新建；`dataDir` 本身不能是符号链接；已存在时需属于当前用户且 group/other 不可写。
+- `dataDir` 校验：非空字符串（≤4096）、不含 `..` 段；禁止根目录、`$HOME` 及其祖先、`$DSH_HOME` 及其祖先、系统目录（Linux 如 `/etc`、`/usr`、`/bin`、`/boot`、`/proc`；Windows 如 `C:\Windows`、`C:\Program Files`、`C:\ProgramData`）、共享可写根（`/tmp` 等）下新建；允许 `$HOME` 下的子目录（含 `$DSH_HOME` 的子目录，如默认 `~/.dsh/data/agent-hub`）；`dataDir` 本身不能是符号链接；Linux 上已存在时需属于当前用户且 group/other 不可写。
 - 配置通过 profile 的 `cordis.patch.yml` 按行 id 覆盖。示例（首次安装由插件包内 `cordis.patch.yml` 声明；行 id/name 为 `dsh-plugin-agent-hub`）：
 
 ```yaml
@@ -265,7 +265,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 轮次失败/超时 | 成员失败、超时（默认 10 分钟）或取消 | 查看轮次状态、成员 `lastError` 与 `logs/<memberId>.log`；人工重发/重试（v1 不自动重放） |
 | 轮次停在 `queued` | 等待工作区锁或房间前序轮次 | 查看等待原因（`waitingOn`）与位置（`position`）；可取消排队；`stop` 对 queued 生效 |
 | 出现 worktree/分支遗留 | parallel 失败/取消/重启或删除房间后 | 查看轮次 `worktrees` 与「人工清理项（插件不主动删除 worktree/分支）」清单（启动时重算）；按清单人工执行 `git worktree remove --force -- <path>` / `git branch -D -- <branch>`；v1 不自动删 |
-| 启动时出现遗留进程/worktree 告警 | 上次非正常退出（如 kill -9） | 查看启动对账告警与清理清单，人工处理；v1 不自动 kill（最小对账仅 Linux） |
+| 启动时出现遗留进程/worktree 告警 | 上次非正常退出（如 kill -9） | 查看启动对账告警与清理清单，人工处理；v1 不自动 kill（Linux 读 `/proc`，Windows 用 Win32 进程树/taskkill） |
 | 写操作报磁盘不可写（507） | 磁盘满、权限不足 | 修复磁盘/权限（目录 0700、文件 0600）后重试 |
 
 ### 错误对照
@@ -288,7 +288,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 413 | `PAYLOAD_TOO_LARGE` | 请求体过大（上限 1 MiB）；声明 `Content-Length` 时读取前预检，chunked（无 `Content-Length`）无法预检、边读边累计到上限即拒绝并关闭连接（`Content-Type` 在读取体后校验） |
 | 429 | `PROBE_RATE_LIMITED` | probe 触发限流（单飞/按成员限流） |
 | 500 | `INTERNAL_ERROR` | 未预期内部错误（详细诊断见本地日志） |
-| 501 | `UNSUPPORTED_PLATFORM` | 非 Linux 宿主不注册业务路由（其他路径 404、非 owner 请求 403），仅已认证 owner 的 `GET /agent-hub/api/bootstrap` 返回 501 |
+| 501 | `UNSUPPORTED_PLATFORM` | 非 Linux/Windows 宿主不注册业务路由（其他路径 404、非 owner 请求 403），仅已认证 owner 的 `GET /agent-hub/api/bootstrap` 返回 501 |
 | 503 | `SERVICE_UNAVAILABLE` | 宿主服务不可用（如 handoff 时 session controller / workspace registry 不可用），或无法确认工作区状态（`details.reason: workspace-status-unavailable`） |
 | 507 | `STORAGE_ERROR` | 数据目录/文件写入失败（磁盘满、权限不足等）；网络盘超时（`ETIMEDOUT`）按 500 处理 |
 
@@ -296,7 +296,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 > 以下均为 **v1 设计接受/已知限制**（不是待修复缺陷，除非标明为未验证项）；v1.1/v2 路线图见本节末尾。
 
-- **平台**：v1 仅在 Linux 上启用；支持目标为 Linux Web；Linux Desktop 共用同一套 Web 客户端插件，但 `desktop` profile 需单独安装；**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28；串行/并行 worktree/重启恢复/真机 GUI/真实浏览器），正式构建/官方包复验前不宣称正式支持**；macOS 理论可行但未验证；Windows 不支持；非 Linux 宿主只返回 `UNSUPPORTED_PLATFORM` 501（最小 bootstrap）。
+- **平台**：v1 支持 Linux 与 Windows 宿主；Linux Web/Desktop 共用同一套 Web 客户端插件，但 `desktop` profile 需单独安装；**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28；串行/并行 worktree/重启恢复/真机 GUI/真实浏览器），正式构建/官方包复验前不宣称正式支持**；Windows 支持已实现（Win32 进程树/锁/命令解析；Linux 回归与纯逻辑单元已验证），待 Win10 Desktop 实机验证；macOS 不支持；非 Linux/Windows 宿主只返回 `UNSUPPORTED_PLATFORM` 501（最小 bootstrap）。
 - **未验证项/发布门禁**：移除对照未做（按未验证处理，v1 不补测）；`kill -9` 后 ACP 存活/启动对账已真实 DSH 验证覆盖；Kimi 未登录流程已真实 Kimi 验证覆盖；升级/迁移（升级 1.0.1、回滚 1.0.0、卸载/重装）已在本地 `file:`/profile 冒烟验证。发布元数据（`files`/`exports`/`dsh.bundle`/`dsh.client`/`locale`/`icon`/`repository`/`homepage` 等）已补齐，`npm pack --dry-run` 与本地 `file:` 安装/升级/回滚冒烟已完成；正式 `npm publish` 另行授权。
 - 入口是侧栏一级「群聊」+ 主区独立面板，不挂进左侧工作区树。
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需在宿主启用 worktree 服务（DSH 0.3.0-rc.4 默认未启用；可在 Web/Desktop 插件页面 → 官方分组启用「变更请求与工作树」组合包 `@deepseek-ai/dsh-experimental-forge-bundle`，或在 profile patch 中挂载 `@deepseek-ai/dsh-experimental-worktree`；插件不自动修改宿主 profile），未启用时拒绝并提示；不依赖 bundle 的 DSH 并行兜底归 v1.1。
@@ -316,7 +316,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 - **definitions**：v1 不提供 definitions 写 API/确认 API；文档式管理，停机编辑后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe 与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复回原内容/基线后重新读取即恢复，保持新内容需重启确认；基线缺失（非首次启动）或损坏 fail-closed（修复回原内容/恢复基线即恢复；保持新内容不自动确认，不自动写基线）。
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
-- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，会取消 running 轮次并等待退出（每个轮次上限 15 秒，固定上限 15000ms，非 Config 字段，超时告警后继续释放），pending 审批置 `cancelled` 并尽力落盘为 `cancelled`（只读/锁定/工作区不可用等不可写房间仅内存取消，遗留 pending 下次启动置 `expired`）；关闭时显式 exit 当前挂载的 DSH 成员 worktree（`exit` 只退出工作目录，不删除 worktree 目录/分支；exit 失败或遗留的 worktree 下次启动置 `left` 并告警）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（最小对账仅 Linux）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
+- **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，会取消 running 轮次并等待退出（每个轮次上限 15 秒，固定上限 15000ms，非 Config 字段，超时告警后继续释放），pending 审批置 `cancelled` 并尽力落盘为 `cancelled`（只读/锁定/工作区不可用等不可写房间仅内存取消，遗留 pending 下次启动置 `expired`）；关闭时显式 exit 当前挂载的 DSH 成员 worktree（`exit` 只退出工作目录，不删除 worktree 目录/分支；exit 失败或遗留的 worktree 下次启动置 `left` 并告警）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（Linux 最小对账基于 `/proc`，Windows 基于 Win32 进程树）。详见 [docs/lifecycle.md](docs/lifecycle.md)。
 - 数据目录单实例（lockfile，冲突 `LOCKED` 409，不自动强杀）、无加密、无自动备份；删除不可恢复。
 - 进程被强杀（如 `kill -9`）后 `hub.lock` 可能残留，下次启动按陈旧锁自动回收并给出启动告警；正常停止/退出会释放锁。
 - v1 不做 `follow` 自动纠正、完整 Config UI/API/热更新、definitions 逐定义 hash 与显式确认 API、风险确认撤回/历史、备份脚本/自动备份、完整 handoff 选择器与已归档目标草稿、日志查看面板/重启向导、成员排序/确认弹窗/讨论轮工具禁用、DSH 并行 worktree 不依赖可选 bundle 的兜底（v1.1）；v1 不做定时触发、自动多轮、自动接力、DAG 编排、审批门、独立审计存储/导出（v2 或更后）。

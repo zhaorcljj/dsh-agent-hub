@@ -41,7 +41,7 @@
   dsh plugin --profile web remove dsh-plugin-agent-hub
   ```
   或在 DSH 插件页移除。
-- **Desktop profile（Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持）**：
+- **Desktop profile（Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持；Windows Desktop 待 Win10 实机验证）**：
   1. 先在应用菜单/托盘**完全退出** DeepSeek Harness Desktop（关窗只是隐藏）；
   2. 使用 Desktop 内置的 `dsh` 命令（npm 安装的 `dsh` 不能管理 `desktop` profile）：
      ```bash

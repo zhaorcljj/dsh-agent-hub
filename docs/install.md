@@ -2,7 +2,7 @@
 
 本文档给出 `dsh-plugin-agent-hub` 的安装、启用与首次使用分步流程。每一步都写明操作与**验证点**。
 
-> 状态说明：Linux + DSH Web 是 v1 的支持目标平台；Linux Desktop 使用独立的 `desktop` profile，**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 理论可行但未验证；Windows 不支持。非 Linux 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
+> 状态说明：v1 支持 Linux 与 Windows 宿主，Linux + DSH Web/Desktop 已有验证记录；Windows 支持已实现，待 Win10 Desktop 实机验证（验证通过前不宣称正式支持）。Linux Desktop 使用独立的 `desktop` profile，**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 不支持。非 Linux/Windows 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
 >
 > 说明：本文档以文字步骤与界面检查点为主，不依赖截图；界面文案与位置可能随 DSH 版本变化，请以实际界面为准。
 
@@ -10,7 +10,7 @@
 
 | 项目 | 要求 | 验证 |
 | --- | --- | --- |
-| 平台 | Linux（v1 仅 Linux 启用） | `uname -s` 输出 `Linux` |
+| 平台 | Linux 或 Windows（win32） | Linux：`uname -s` 输出 `Linux`；Windows：`node -p "process.platform"` 输出 `win32` |
 | Node.js | `^24.22.3 || >=26.13.1`（与 DSH 宿主 engines 一致） | `node -v` |
 | DeepSeek Harness | `>=0.3.0-rc.4 <=0.4.1-alpha.1`（由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示） | `dsh --version` |
 | DSH profile | 已初始化目标 profile（Web 默认 `web`；Desktop 为 `desktop`） | `ls "$DSH_HOME/profiles"`（未设 `DSH_HOME` 时看 `~/.dsh/profiles`） |
@@ -53,14 +53,14 @@ DSH 以 bundle 形式安装插件，也可以用插件管理能力安装本地�
 
 > 也可以通过 DSH 的 bundle/本地插件安装入口安装同一目录（与命令行安装等价），安装一次即可。不要手工改 profile 的 `package.json` / `cordis.patch.yml` 来模拟安装——`cordis.patch.yml` 只用于 Config 覆盖与自定义扩展。
 
-### Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**）
+### Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；Windows Desktop 待 Win10 实机验证）
 
 Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `DSH_*` 环境变量：
 
 1. 先打开一次 DeepSeek Harness Desktop，让其初始化 `desktop` profile；
 2. **完全退出** Desktop（关窗只是隐藏；从应用菜单/托盘退出）；
 3. 确认终端可用 Desktop 内置的 `dsh` 命令（不是 npm 全局安装的 `dsh`；可用 `which dsh` / `dsh --version` 核对）；
-4. 执行：`dsh plugin --profile desktop add "file:<本仓库绝对路径>"`（或发布后用 `add dsh-plugin-agent-hub`）；
+4. 执行：`dsh plugin --profile desktop add "file:<本仓库绝对路径>"`（或发布后用 `add dsh-plugin-agent-hub`）；Windows 在 PowerShell 中把 `<本仓库绝对路径>` 换成 `C:\...` 路径；
 5. 重新打开 Desktop，在插件页确认已启用（侧栏出现「群聊」即成功）。
 - 不要运行 `dsh --profile desktop`（会被拒绝）。
 - `web` 与 `desktop` 两个 profile 各自独立安装/启用/升级/卸载。
@@ -70,8 +70,8 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 | 验证点 | 期望 | 失败时 |
 | --- | --- | --- |
 | 插件页状态 | `dsh-plugin-agent-hub` 已启用 | 检查 profile 依赖、DSH 启动日志与插件错误提示 |
-| 侧栏入口 | 侧栏出现一级「群聊」入口，点击打开主区独立面板 | 确认使用的是支持 Linux Web 的宿主、插件已加载 |
-| 接口 | 已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200，`locked: false`；返回含 `dataDir`、`rooms`、`staleRooms`、`workspaces`、`startupWarnings`，以及 `definitions`、`integrity` | 401 为网关未认证（需 owner 登录）；`locked: true` 为同一数据目录已有实例（bootstrap 仍返回 200 并带 `lock` 占锁信息，写路由返回 409 `LOCKED`）；非 Linux 返回 501 `UNSUPPORTED_PLATFORM` |
+| 侧栏入口 | 侧栏出现一级「群聊」入口，点击打开主区独立面板 | 确认使用的是支持 Linux/Windows 的宿主、插件已加载 |
+| 接口 | 已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200，`locked: false`；返回含 `dataDir`、`rooms`、`staleRooms`、`workspaces`、`startupWarnings`，以及 `definitions`、`integrity` | 401 为网关未认证（需 owner 登录）；`locked: true` 为同一数据目录已有实例（bootstrap 仍返回 200 并带 `lock` 占锁信息，写路由返回 409 `LOCKED`）；非 Linux/Windows 返回 501 `UNSUPPORTED_PLATFORM` |
 | 空态 | 无工作区时提示先创建工作区；有工作区无房间时提示「新建群聊」 | — |
 
 > 注意：HTTP 路由只接受 DSH owner 调用（依赖 DSH Web 网关的 auth 与 Origin 防护）；未认证请求在进入插件前由网关返回 401 纯文本 `unauthorized`。
