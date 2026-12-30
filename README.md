@@ -289,7 +289,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 | 429 | `PROBE_RATE_LIMITED` | probe 触发限流（单飞/按成员限流） |
 | 500 | `INTERNAL_ERROR` | 未预期内部错误（详细诊断见本地日志） |
 | 501 | `UNSUPPORTED_PLATFORM` | 非 Linux 宿主不注册业务路由（其他路径 404、非 owner 请求 403），仅已认证 owner 的 `GET /agent-hub/api/bootstrap` 返回 501 |
-| 503 | `SERVICE_UNAVAILABLE` | 宿主服务不可用（如 handoff 时 session controller / workspace registry 不可用） |
+| 503 | `SERVICE_UNAVAILABLE` | 宿主服务不可用（如 handoff 时 session controller / workspace registry 不可用），或无法确认工作区状态（`details.reason: workspace-status-unavailable`） |
 | 507 | `STORAGE_ERROR` | 数据目录/文件写入失败（磁盘满、权限不足等）；网络盘超时（`ETIMEDOUT`）按 500 处理 |
 
 ## 已知限制与设计接受

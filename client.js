@@ -879,6 +879,7 @@ window.__ModuleLoader__.load({
       const initialDefId = isEdit ? dialog.member.definitionId : (definitions[0] ? definitions[0].id : '')
       const [definitionId, setDefinitionId] = useState(initialDefId)
       const def = definitions.find(function (item) { return item.id === definitionId }) || null
+      const isAcp = (def ? def.type : (isEdit ? dialog.member.definitionType : undefined)) === 'acp'
       const [name, setName] = useState(isEdit ? dialog.member.name : '')
       const [roleTag, setRoleTag] = useState(isEdit ? (dialog.member.roleTag || '') : '')
       const [tier, setTier] = useState(isEdit ? dialog.member.permissionTier : (def && def.defaultTier ? def.defaultTier : DEFAULT_PERMISSION_TIER))
@@ -949,7 +950,7 @@ window.__ModuleLoader__.load({
         h('select', { value: tier, style: STYLES.input, onChange: function (event) { setTier(event.target.value) } },
           tiers.map(function (item) { return h('option', { key: item, value: item }, tierLabel(t, item)) })),
         (tier === 'full' || (isEdit && tier === dialog.member.permissionTier && dialog.member.appliedApproval === 'never'))
-          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'dialog-no-approval' }, def && def.type === 'acp' ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null),
+          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'dialog-no-approval' }, isAcp ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null),
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('model')),
         h('select', { value: modelId, style: STYLES.input, onChange: function (event) { setModelId(event.target.value) } },
@@ -1021,6 +1022,12 @@ window.__ModuleLoader__.load({
       const members = room && Array.isArray(room.members) ? room.members : []
       const defById = {}
       for (const def of definitions || []) defById[def.id] = def
+      const isAcpMember = function (member) {
+        const def = defById[member.definitionId]
+        if (def) return def.type === 'acp'
+        if (member.definitionType === 'acp' || member.definitionType === 'dsh') return member.definitionType === 'acp'
+        return Boolean(member.session && (typeof member.session.acpSessionId === 'string' || typeof member.session.pid === 'number'))
+      }
       const T = function (key, params) { return fmt(t(key), params) }
       return h('div', { style: STYLES.col },
         h(Btn, { kind: 'primary', disabled: busy || !canWrite, onClick: onAdd, 'data-testid': 'add-member' }, t('addMember')),
@@ -1040,15 +1047,15 @@ window.__ModuleLoader__.load({
                 h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: function () { onRemove(member) } }, t('remove')))),
             h('div', { style: { fontSize: 11, color: COLORS.tertiary } },
               (def ? (def.displayName || def.id) : member.definitionId) + ' · ' +
-              (def && def.type === 'acp'
-                ? ('ACP' + (def.acp && def.acp.command ? ' · ' + def.acp.command : ''))
+              (isAcpMember(member)
+                ? ('ACP' + (def && def.acp && def.acp.command ? ' · ' + def.acp.command : ''))
                 : ('preset: ' + (def && def.dsh && def.dsh.agentPreset ? def.dsh.agentPreset : 'agent-hub-member')))),
             h('div', { style: { fontSize: 11, color: COLORS.secondary } },
               t('permissionTier') + ': ' + tierLabel(t, member.permissionTier) +
               (member.appliedPreset ? ' · ' + t('appliedPreset') + ': ' + member.appliedPreset : '') +
               (member.model ? ' · ' + t('model') + ': ' + (member.model.id + (member.model.effort ? ' (' + member.model.effort + ')' : '')) : '')),
             (member.permissionTier === 'full' || member.appliedApproval === 'never')
-              ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'member-no-approval-' + member.id }, def && def.type === 'acp' ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null,
+              ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'member-no-approval-' + member.id }, isAcpMember(member) ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null,
             member.homeDir ? h('div', { style: { fontSize: 11, color: COLORS.secondary, wordBreak: 'break-all' } },
               t('homeDir') + ': ' + member.homeDir + ' ',
               h('button', {
