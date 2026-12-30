@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 平台 | Linux（v1 仅 Linux 启用） | `uname -s` 输出 `Linux` |
 | Node.js | `^24.22.3 || >=26.13.1`（与 DSH 宿主 engines 一致） | `node -v` |
-| DeepSeek Harness | `>=0.3.0-rc.4 <0.4`（由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示） | `dsh --version` |
+| DeepSeek Harness | `>=0.3.0-rc.4 <=0.4.1-alpha.1`（由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示） | `dsh --version` |
 | DSH profile | 已初始化目标 profile（Web 默认 `web`；Desktop 为 `desktop`） | `ls "$DSH_HOME/profiles"`（未设 `DSH_HOME` 时看 `~/.dsh/profiles`） |
 | 外部 CLI（可选） | 使用外部成员时：Kimi Code CLI >= 2.10.1（`kimi acp`）、Qoder CN CLI >= 1.2.0（`qodercn --acp`）；需在 `PATH` 中并已登录 | `which kimi`、`which qodercn`；终端执行 `kimi login` / `qoderclicn login` |
 | 数据目录 | 可写：默认 `$DSH_HOME/data/agent-hub`，或你配置的 `Config.dataDir` | 启动后 `bootstrap` 返回的 `dataDir` |
@@ -31,7 +31,7 @@
    ```bash
    dsh plugin --profile web add dsh-plugin-agent-hub
    ```
-   > 当前仓库 `version` 为 `1.0.0`，未发布前请使用 `file:<目录>` 形式。
+   > 当前仓库 `version` 为 `1.1.0`，未发布前请使用 `file:<目录>` 形式。
 2. 验证安装：在 profile 目录能查到该依赖（`dsh plugin` 透传 pnpm 参数）：
    ```bash
    dsh plugin --profile web why dsh-plugin-agent-hub
@@ -39,7 +39,7 @@
 3. 启动/重启 DSH Web（`dsh web` 或 `dsh --profile web`）；**(可选)** 在启动前按 README「配置」编辑 `$DSH_HOME/profiles/web/cordis.patch.yml` 覆盖 6 个 Config 字段（不写即使用默认值）。
 4. 在 DSH Web 插件页确认 `dsh-plugin-agent-hub` 显示为已启用（如未启用，打开启用开关；启用/禁用后按 DSH 行为重启或刷新）。
 
-**界面检查点（A-1）**：在 DSH Web 插件页的已安装插件列表中确认出现 `dsh-plugin-agent-hub`，并核对版本号（本仓库为 `1.0.0`）与启用开关状态；如未启用，打开开关后按 DSH 提示重启或刷新。
+**界面检查点（A-1）**：在 DSH Web 插件页的已安装插件列表中确认出现 `dsh-plugin-agent-hub`，并核对版本号（本仓库为 `1.1.0`）与启用开关状态；如未启用，打开开关后按 DSH 提示重启或刷新。
 
 ### 方式 B：DSH 插件页「Add plugin」（本地目录 / 捆绑包）
 

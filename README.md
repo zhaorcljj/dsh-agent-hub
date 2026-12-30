@@ -61,7 +61,7 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 > 完整分步、验证点与界面检查点见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
 
-**前置**：Linux；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <0.4`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
+**前置**：Linux；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <=0.4.1-alpha.1`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
 
 1. 在目标 profile 上安装（未发布前用本地路径）：
    ```bash
