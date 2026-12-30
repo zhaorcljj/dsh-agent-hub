@@ -76,7 +76,7 @@
 - 监听由 `runtime.listen()` 注册：`ctx.on('approval/request', …)`（`prepend`，用于接管成员审批请求）与 `ctx.on('session/event', …)`（用于推送运行时事件与清理）。
 - 移除由 `runtime.close()` 执行 `disposers`，覆盖禁用、卸载、宿主正常退出。
 - 启动/重新启用时 `runtime.init()` 重新注册；宿主侧会话/审批事件由 DSH Cordis 事件总线传递，不依赖插件持久状态。
-- `reconcileTimer` 由 `close()` 清除；`init()` 启动，按 `RECONCILE_INTERVAL_MS` 周期调用 `refreshStaleUnfinished()`（工作区失效时释放该房间成员句柄）并调度各房间的 reconcile。
+- `reconcileTimer` 由 `close()` 清除；`init()` 启动，按 `reconcileIntervalMs` Config（默认 15000 毫秒）周期调用 `refreshStaleUnfinished()`（工作区失效时释放该房间成员句柄）并调度各房间的 reconcile。全房空闲且无待处理任务时只跳过每房 turn reconcile 调度，仍执行工作区失效探测与 idle handle 释放（清理任务照常重试，详见 README「配置」）。
 
 ## 四、`deleting-room` 中途失败与孤儿目录
 
