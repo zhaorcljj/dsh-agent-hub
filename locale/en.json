@@ -191,6 +191,8 @@
   "cancelQueued": "Cancel queued",
   "retryTurn": "Retry turn",
   "retryTurnHint": "Reuse original targets/mode/task text",
+  "retriedTurnBadge": "Retry",
+  "retriedFailedTurn": "Retried successfully",
   "failedTitle": "Failed/cancelled turn",
   "logPath": "Log: logs/{memberId}.log",
   "approval": "Approval",

@@ -191,6 +191,8 @@
   "cancelQueued": "取消排队",
   "retryTurn": "重试执行轮",
   "retryTurnHint": "复用原目标/模式/任务文本",
+  "retriedTurnBadge": "重试",
+  "retriedFailedTurn": "已重试成功",
   "failedTitle": "执行失败/取消",
   "logPath": "日志：logs/{memberId}.log",
   "approval": "审批",

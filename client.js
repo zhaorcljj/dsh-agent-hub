@@ -334,6 +334,8 @@ window.__ModuleLoader__.load({
         cancelQueued: '取消排队',
         retryTurn: '重试执行轮',
         retryTurnHint: '复用原目标/模式/任务文本',
+        retriedTurnBadge: '重试',
+        retriedFailedTurn: '已重试成功',
         failedTitle: '执行失败/取消',
         logPath: '日志：logs/{memberId}.log',
         approval: '审批',
@@ -585,6 +587,8 @@ window.__ModuleLoader__.load({
         cancelQueued: 'Cancel queued',
         retryTurn: 'Retry turn',
         retryTurnHint: 'Reuse original targets/mode/task text',
+        retriedTurnBadge: 'Retry',
+        retriedFailedTurn: 'Retried successfully',
         failedTitle: 'Failed/cancelled turn',
         logPath: 'Log: logs/{memberId}.log',
         approval: 'Approval',
@@ -1838,7 +1842,7 @@ window.__ModuleLoader__.load({
         const run = function () {
           const body = { kind: 'execution', targetMemberIds: targetMemberIds, mode: mode, requestId: newId() }
           if (text) body.text = text
-          if (isRetry) body.taskSource = 'retry'
+          if (isRetry) { body.taskSource = 'retry'; body.retryOf = override.turn.id }
           return apiCall('POST', '/rooms/' + pathId(roomId) + '/turns', body)
         }
         actionBusyRef.current = true
@@ -2124,6 +2128,13 @@ window.__ModuleLoader__.load({
         return items
       })()
       const failedTurns = turns.filter(function (item) { return item.state === 'failed' || item.state === 'cancelled' }).slice(-3).reverse()
+      const successfulRetriesBySource = new Map()
+      const retryTurnIds = new Set()
+      turns.forEach(function (item) {
+        if (!item) return
+        if (item.retryOf && item.state === 'done') successfulRetriesBySource.set(item.retryOf, item)
+        if (item.retryOf || item.taskSource === 'retry') retryTurnIds.add(item.id)
+      })
       const runningTurns = turns.filter(function (item) { return item.state === 'running' || item.state === 'queued' })
       const activeMembers = members.filter(function (m) { return m.status === 'thinking' || m.status === 'running-tool' || m.status === 'waiting-approval' })
       const mentionCandidates = mentionQuery === null ? [] : members.filter(function (m) {
@@ -2296,6 +2307,7 @@ window.__ModuleLoader__.load({
           roleTag ? h(Chip, null, roleTag) : null,
           h('span', null, fmtTime(m.createdAt)),
           failed ? h(Chip, { style: { color: COLORS.error } }, t('failedTitle')) : null,
+          m.turnId && retryTurnIds.has(m.turnId) ? h(Chip, null, t('retriedTurnBadge')) : null,
           isLastUser ? h(Chip, null, t('taskLabel')) : null),
         h('div', { style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, m.text || ''),
         failed ? h('div', { style: { marginTop: 4, fontSize: 11, color: COLORS.error, whiteSpace: 'pre-wrap' } },
@@ -2374,20 +2386,39 @@ window.__ModuleLoader__.load({
               const m = members.find(function (x) { return x.id === id })
               return (turn.memberNames && turn.memberNames[id]) || (m ? m.name : id)
             }).join('、')
+            const errorNode = turn.error ? h('div', { style: { fontSize: 12, color: COLORS.error, whiteSpace: 'pre-wrap' } }, turn.error) : null
+            const logNode = (turn.targetMemberIds || []).length > 0
+              ? h('div', { style: { fontSize: 11, color: COLORS.secondary, whiteSpace: 'pre-wrap' } },
+                turn.targetMemberIds.map(function (id) { return T('logPath', { memberId: id }) }).join('\n'))
+              : null
+            if (successfulRetriesBySource.has(turn.id)) {
+              return h('details', {
+                key: turn.id,
+                'data-testid': 'retried-failed-turn-' + turn.id,
+                style: { ...STYLES.card, borderColor: COLORS.border },
+              },
+              h('summary', { style: { cursor: 'pointer' } },
+                h('span', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+                  h('span', { style: { fontWeight: 600 } }, t('turnState_' + turn.state) + (names ? ' · ' + names : '')),
+                  h(Chip, null, t('retriedFailedTurn')))),
+              errorNode,
+              logNode)
+            }
             return h('div', { key: turn.id, style: { ...STYLES.card, borderColor: COLORS.error } },
               h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
-                h('span', { style: { fontWeight: 600 } }, t('turnState_' + turn.state) + (names ? ' · ' + names : '')),
+                h('span', { style: { fontWeight: 600 } },
+                  t('turnState_' + turn.state) + (names ? ' · ' + names : ''),
+                  turn.retryOf || turn.taskSource === 'retry'
+                    ? h('span', { style: { marginLeft: 6 } }, h(Chip, null, t('retriedTurnBadge')))
+                    : null),
                 canWrite ? h(Btn, {
                   kind: 'default', disabled: busy,
                   title: t('retryTurnHint'),
                   'data-testid': 'retry-turn',
                   onClick: function () { executeTurn({ retry: true, turn: turn }) },
                 }, t('retryTurn')) : null),
-              turn.error ? h('div', { style: { fontSize: 12, color: COLORS.error, whiteSpace: 'pre-wrap' } }, turn.error) : null,
-              (turn.targetMemberIds || []).length > 0
-                ? h('div', { style: { fontSize: 11, color: COLORS.secondary, whiteSpace: 'pre-wrap' } },
-                  turn.targetMemberIds.map(function (id) { return T('logPath', { memberId: id }) }).join('\n'))
-                : null)
+              errorNode,
+              logNode)
           })))
       }
 
