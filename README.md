@@ -162,7 +162,7 @@ v1 面板中的成员定义是只读列表；定义通过本地文件管理：`<
 
 ### 成员可用性探测（probe）
 
-- 探测以**最小环境**运行外部 CLI（保留 `PATH`/`HOME`/`USER`/`LANG` 等，剔除模型/凭据类环境变量），**超时 4 秒**（`PROBE_TIMEOUT_MS = 4000`），有单飞/限流保护（触发限流返回 429 `PROBE_RATE_LIMITED`）。
+- 探测以**最小环境**运行外部 CLI（保留 `PATH`/`HOME`/`USER`/`LANG` 等，剔除模型/凭据类环境变量），**超时 15 秒**（`PROBE_TIMEOUT_MS = 15000`），有单飞/限流保护（触发限流返回 429 `PROBE_RATE_LIMITED`）。
 - **不验证真实登录态**（不发起 ACP `session/new`）；探测结果只说明可执行与可执行版本/认证提示。
 - 返回字段：`status`（`available` / `missing` / `not-executable` / `timeout` / `error`）、`command`、`resolvedPath?`、`version?`、`authHint?`、`durationMs`、`checkedAt`、`error?`；**不返回原始 stderr**。详细诊断只写入本地脱敏日志 `logs/probe-<definitionId>.log`。
 - 自动 probe 与手动 probe 都受 definitions 变化/损坏的暂停门控；被拒时返回 409 `DEFINITIONS_UNCONFIRMED`。

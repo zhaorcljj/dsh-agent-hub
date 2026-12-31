@@ -1133,7 +1133,11 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         if (!targetsData) return
-        setPreset(function (prev) { return prev || targetsData.defaultAgentPreset || '' })
+        const available = Array.isArray(targetsData.availablePresets) ? targetsData.availablePresets : []
+        const firstAvailable = available.length > 0
+          ? (typeof available[0] === 'string' ? available[0] : (available[0] && (available[0].id || available[0].name)) || '')
+          : ''
+        setPreset(function (prev) { return prev || targetsData.defaultAgentPreset || firstAvailable || '' })
         setSessionId(function (prev) {
           if (prev && targetsData.targets && targetsData.targets.some(function (item) { return item.sessionId === prev })) return prev
           return targetsData.targets && targetsData.targets[0] ? targetsData.targets[0].sessionId : ''
@@ -1208,13 +1212,13 @@ window.__ModuleLoader__.load({
           : h('div', { style: STYLES.col },
             h('div', { style: STYLES.label }, t('handoffPreset')),
             h('select', { value: preset, style: STYLES.input, onChange: function (event) { setPreset(event.target.value); setConfirmedPreset(undefined) } },
-              h('option', { value: '' }, t('handoffDefaultPreset') + (defaultPreset ? ' (' + defaultPreset + ')' : '')),
+              h('option', { value: '', disabled: !defaultPreset }, t('handoffDefaultPreset') + (defaultPreset ? ' (' + defaultPreset + ')' : '')),
               presets.map(function (item) {
                 const id = typeof item === 'string' ? item : (item && (item.id || item.name)) || ''
                 const label = typeof item === 'string' ? item : (item && (item.name || item.id)) || id
                 return h('option', { key: id, value: id }, label)
               })),
-            h('div', { style: { fontSize: 11, color: COLORS.secondary } }, t('handoffPreset') + ': ' + (actualPreset || t('handoffDefaultPreset')))),
+            h('div', { style: { fontSize: 11, color: COLORS.secondary } }, t('handoffPreset') + ': ' + (actualPreset || '—'))),
         (mode === 'existing' && !actualPreset)
           ? h('div', { style: { fontSize: 12, color: COLORS.warn } }, t('presetUnknown'))
           : h('label', { style: { ...STYLES.row, fontSize: 12, color: COLORS.secondary, cursor: 'pointer' } },
@@ -1231,7 +1235,7 @@ window.__ModuleLoader__.load({
           h('div', { style: STYLES.label }, t('handoffBody')),
           h('textarea', { rows: 5, value: body, style: STYLES.textarea, onChange: function (event) { setBody(event.target.value) } })),
         h(Btn, {
-          kind: 'primary', disabled: busy || !canWrite || confirmedPreset === undefined || confirmedPreset !== (actualPreset || '') || !title.trim() || !body.trim() || (mode === 'existing' && (!sessionId || !actualPreset)),
+          kind: 'primary', disabled: busy || !canWrite || confirmedPreset === undefined || confirmedPreset !== (actualPreset || '') || !title.trim() || !body.trim() || (mode === 'existing' && !sessionId) || !actualPreset,
           onClick: submit, 'data-testid': 'handoff-submit',
         }, t('handoffSubmit')))
     }
@@ -1320,6 +1324,7 @@ window.__ModuleLoader__.load({
       const messagesRef = useRef(null)
       const lastMessageCountRef = useRef(0)
       const pendingRoomRef = useRef(null)
+      const selfDeletedRoomsRef = useRef(new Set())
       const earlierRef = useRef({ roomId: '', anchor: null, cursor: 0 })
 
       function notify(kind, text) {
@@ -1504,7 +1509,12 @@ window.__ModuleLoader__.load({
             })
           } catch (err) {
             if (cancelled) return
-            if (err && err.status === 404) { setViewError(err); setView(null); setRoomId(''); setPollError(false); return }
+            if (err && err.status === 404) {
+              // A room deleted by this client must not flash a "not found"
+              // banner while the DELETE is still settling and the poller races it.
+              if (!selfDeletedRoomsRef.current.has(roomId)) setViewError(err)
+              setView(null); setRoomId(''); setPollError(false); return
+            }
             else setPollError(true)
           }
           schedule()
@@ -1684,13 +1694,19 @@ window.__ModuleLoader__.load({
         if (!room) return
         const ok = await ask({ type: 'confirm', title: t('deleteRoom'), message: withCleanupCommands(T('confirmDeleteRoom', { title: room.title }) + '\n' + t('confirmDeleteRoomBody'), cleanupEntriesForWorktrees()), confirmLabel: t('delete'), danger: true })
         if (!ok) return
+        const deletedId = roomId
+        selfDeletedRoomsRef.current.add(deletedId)
         try {
-          await apiCall('DELETE', '/rooms/' + pathId(roomId), { requestId: newId() })
-          const inWs = rooms.filter(function (r) { return r.workspaceId === workspaceId && r.id !== roomId })
+          await apiCall('DELETE', '/rooms/' + pathId(deletedId), { requestId: newId() })
+          const inWs = rooms.filter(function (r) { return r.workspaceId === workspaceId && r.id !== deletedId })
           setRoomId(inWs.length > 0 ? inWs[0].id : '')
           setView(null)
+          setViewError(null)
           refreshBoot()
-        } catch (err) { notifyError(err) }
+        } catch (err) {
+          selfDeletedRoomsRef.current.delete(deletedId)
+          notifyError(err)
+        }
       }
       async function confirmRisk(details, action) {
         const scope = details && details.scope === 'acp'
@@ -2356,7 +2372,7 @@ window.__ModuleLoader__.load({
           failedTurns.map(function (turn) {
             const names = (turn.targetMemberIds || []).map(function (id) {
               const m = members.find(function (x) { return x.id === id })
-              return m ? m.name : id
+              return (turn.memberNames && turn.memberNames[id]) || (m ? m.name : id)
             }).join('、')
             return h('div', { key: turn.id, style: { ...STYLES.card, borderColor: COLORS.error } },
               h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
