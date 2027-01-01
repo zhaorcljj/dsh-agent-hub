@@ -9,7 +9,7 @@
 | 内容 | 卸载插件（移除 bundle + 重启）后 | 手动删除 `dataDir` 后 |
 | --- | --- | --- |
 | 插件代码与 profile 依赖（`$DSH_HOME/profiles/<profile>` 的 pnpm 依赖、bundles） | 删除（`dsh plugin remove` / 插件页移除） | — |
-| 插件路由 `/agent-hub/*` 与侧栏「群聊」入口 | 不再加载（路由 404）；`cordis.patch.yml` 手改残留条目被忽略 | — |
+| 插件路由 `/agent-hub/*` 与侧栏「Agent Hub」入口 | 不再加载（路由 404）；`cordis.patch.yml` 手改残留条目被忽略 | — |
 | 插件数据目录（`<dataDir>`：`definitions.json`、`definitions.sha256`、`rooms.json`、`rooms/`、`homes/`、`logs/`、`version.json`、`reconcile-state.json` 等；含 `.orphan/` 隔离区） | **保留** | **删除（不可恢复）** |
 | 房间与成员数据（`rooms/<roomId>/{room.json,messages.jsonl,turns.jsonl,approvals.json,handoffs.json}`） | 保留 | 删除 |
 | 成员家目录（`homes/projects/<workspaceId>/home/<memberId>`，或 `homeScope=room` 的 `homes/rooms/<roomId>/home/<memberId>`） | 保留 | 一并删除（如需保留请先单独复制） |
@@ -24,7 +24,7 @@
 
 ### 步骤 1：让任务先停下来（推荐）
 
-1. 在群聊 UI 停止运行中的轮次，并取消排队中的轮次（见 [生命周期矩阵](lifecycle.md)「停 ACP、exit worktree、清 pending 的步骤」）。
+1. 在 Agent Hub UI 停止运行中的轮次，并取消排队中的轮次（见 [生命周期矩阵](lifecycle.md)「停 ACP、exit worktree、清 pending 的步骤」）。
 2. 推荐先对房间中的外部成员点「断开」，让 ACP 进程（含临时会话 record）在该成员级释放路径中明确终止，而不是仅依赖卸载时的 `close()` 竞态。
 3. 如需要保留数据，先按 [备份与恢复](backup-restore.md) 备份 `dataDir` 与 `$DSH_HOME/storages/workspace.json`。
 
@@ -41,7 +41,7 @@
   dsh plugin --profile web remove dsh-plugin-agent-hub
   ```
   或在 DSH 插件页移除。
-- **Desktop profile（Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持；Windows Desktop 待 Win10 实机验证）**：
+- **Desktop profile（Linux：已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持；Windows：已在 Win10 22H2 + DSH Desktop 0.4.1-alpha.1 实机验证主要功能通过）**：
   1. 先在应用菜单/托盘**完全退出** DeepSeek Harness Desktop（关窗只是隐藏）；
   2. 使用 Desktop 内置的 `dsh` 命令（npm 安装的 `dsh` 不能管理 `desktop` profile）：
      ```bash

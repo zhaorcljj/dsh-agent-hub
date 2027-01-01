@@ -90,7 +90,7 @@ rm -f "$DSH_HOME/data/agent-hub/hub.lock"
 ### 5. 启动 DSH 并校验
 
 1. 启动 DSH，打开插件页确认 `dsh-plugin-agent-hub` 已安装并启用；必要时按 [安装/启用步骤](install.md) 重新安装 bundle。
-2. 打开侧栏「群聊」；或查看 `GET /agent-hub/api/bootstrap`（需要 owner 认证）：
+2. 打开侧栏「Agent Hub」；或查看 `GET /agent-hub/api/bootstrap`（需要 owner 认证）：
    - `locked` 应为 `false`（同一数据目录无第二个实例）；
    - `rooms` / `staleRooms` 中应能看到恢复的房间；
    - `workspaceState`：`ok` 表示工作区路径与注册表匹配；`missing-dir` 表示目录缺失（只读，目录恢复后经重检解除只读，同一 `workspaceId`，不是重绑）；`deleted` 表示工作区已从注册表删除（只读，v1 不支持重绑/重建）；

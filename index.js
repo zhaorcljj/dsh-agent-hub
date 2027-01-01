@@ -11,6 +11,7 @@ import { DefinitionsManager } from './lib/definitions.js'
 import { HandoffService } from './lib/handoff.js'
 import { HubHttp, unsupportedPlatformHandler } from './lib/hub.js'
 import { isSupportedPlatform, unsupportedPlatformMessage } from './lib/platform.js'
+import { AcpDetection } from './lib/acp-agents.js'
 import { ProbeManager } from './lib/probe.js'
 import { HubRuntime } from './lib/runtime.js'
 import { HubStore } from './lib/store.js'
@@ -84,8 +85,9 @@ export async function apply(ctx, rawConfig) {
     for (const warning of definitions.warnings) store.warnings.push(warning)
 
     const probe = new ProbeManager({ log: serviceLog })
+    const acpDetector = new AcpDetection({ log: serviceLog })
     const handoff = new HandoffService({ store, getService, config, log: serviceLog })
-    const http = new HubHttp({ store, definitions, probe, handoff, config, log: serviceLog })
+    const http = new HubHttp({ store, definitions, probe, handoff, acpDetector, config, log: serviceLog })
     let runtime = null
     if (!store.locked) {
       runtime = new HubRuntime({ ctx, store, config, log: serviceLog, definitions })

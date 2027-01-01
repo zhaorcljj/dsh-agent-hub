@@ -41,11 +41,11 @@
 
 ### 3.1 禁用插件前（推荐顺序）
 
-1. **停止轮次与排队**：在群聊 UI 对运行中轮次点「停止」，对排队中的轮次取消排队；或调用 `POST /agent-hub/api/rooms/:roomId/stop`（需要 owner 认证；请求体必须带 `requestId`（或 `Idempotency-Key` 头），同键重试复用同值）。
+1. **停止轮次与排队**：在 Agent Hub UI 对运行中轮次点「停止」，对排队中的轮次取消排队；或调用 `POST /agent-hub/api/rooms/:roomId/stop`（需要 owner 认证；请求体必须带 `requestId`（或 `Idempotency-Key` 头），同键重试复用同值）。
 2. **断开外部成员**（可选但推荐）：成员卡点「断开」→ 取消该成员未完成/排队轮次并等待其 `runTurn`/`waitForPromise`，终止该成员 ACP 记录（含临时会话 record），pending 审批置 `cancelled`；DSH 成员隐藏会话保留（下次 `resume`）。此步让 ACP 进程有明确的终止点，而不是只依赖 `close()` 的取消竞态。
 3. **等 parallel 成员结束**：确认轮次已是 `done` / `failed` / `cancelled`，让 `runMemberStep` 的 `finally` 执行 DSH worktree `exit`（`close()` 也会显式 exit 当前挂载的 worktree）；失败/取消遗留的 worktree 会在删除房间或启动对账时列为人工清理项。
 4. 在 DSH 插件页**禁用插件**（或执行卸载流程），按需重启 DSH，使 dispose 路径执行。
-5. 打开群聊面板或查看 `GET /agent-hub/api/bootstrap` 的 `startupWarnings`，按告警处理遗留项（见 3.3）。
+5. 打开 Agent Hub 面板或查看 `GET /agent-hub/api/bootstrap` 的 `startupWarnings`，按告警处理遗留项（见 3.3）。
 
 ### 3.2 卸载插件
 

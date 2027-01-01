@@ -2,7 +2,7 @@
   "name": "dsh-plugin-agent-hub",
   "version": "1.1.0",
   "type": "module",
-  "description": "Project-scoped multi-agent collaboration plugin for DeepSeek Harness; group chat is the v1 entry view.",
+  "description": "Project-scoped multi-agent collaboration plugin for DeepSeek Harness, with group chat rooms and automatic ACP agent discovery.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -39,7 +39,7 @@
   },
   "scripts": {
     "prepack": "node scripts/normalize-permissions.mjs",
-    "test:acceptance": "node scripts/check-locale-consistency.mjs && node scripts/config-acceptance.mjs && node scripts/discussion-tasktext-acceptance.mjs && node scripts/retry-turn-acceptance.mjs && node scripts/security-acceptance.mjs && node scripts/l301-replay-acceptance.mjs"
+    "test:acceptance": "node scripts/check-locale-consistency.mjs && node scripts/config-acceptance.mjs && node scripts/acp-detection-acceptance.mjs && node scripts/discussion-tasktext-acceptance.mjs && node scripts/retry-turn-acceptance.mjs && node scripts/security-acceptance.mjs && node scripts/l301-replay-acceptance.mjs"
   },
   "keywords": [
     "dsh",

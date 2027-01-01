@@ -9,7 +9,8 @@
 | 工作区 | Workspace | DSH 的工作区（项目）；房间的归属范围与成员执行时的 cwd。插件的房间通过 `workspaceId` 绑定到 DSH 工作区注册表（`$DSH_HOME/storages/workspace.json`）。 |
 | 房间 / 群聊 | Room | 工作区下的一个协作房间，不隶属任何会话；同名工作区下可有多个房间。房间有自己的消息、成员、轮次、审批、移交记录和 settings（`homeScope`、`historyWindow`）。 |
 | 成员 | Member | 房间里的参与者，有两种类型：`dsh`（DSH 内置 agent）与 `acp`（外部 ACP CLI agent，如 Kimi Code、Qoder CN）。同一类型可有多个实例。 |
-| 成员定义 | Definition | 全局成员模板（`<dataDir>/definitions.json`），声明 `type`、`command`、`args`、`models`、`supportedTiers` 等；房间成员从定义创建。v1 仅文档式管理（无写 API/UI），停机编辑、重启生效。 |
+| 成员定义 | Definition | 全局成员模板（`<dataDir>/definitions.json`），声明 `type`、`command`、`args`、`models`、`supportedTiers` 等；房间成员从定义创建。面板可查看定义、probe 可用性，并扫描/导入本机 ACP Agent 为新定义（不覆盖已有 id）；编辑/删除仍由管理员停机编辑 `definitions.json`、重启生效。 |
+| ACP Agent 发现/导入 | discovery / import | 扫描已知 ACP CLI 目录（`PATH`；Windows 按 `PATHEXT` 解析），并用真实 ACP `initialize` 握手验证候选；仅在「定义」页显式导入为新定义（追加、不覆盖已有 id），导入会更新 `definitions.json` 与 SHA-256 基线。`POST /agent-hub/api/acp-agents/discover`、`/import`。 |
 | 人格 | Persona | 定义中的 `role` / `persona` 文本，用于描述成员在群聊中的角色与说话方式；与成员家目录（SOUL/AGENTS/MEMORY）共同构成成员上下文。 |
 | 成员家目录 | Home | 成员级人格/记忆文件目录（`SOUL.md`、`AGENTS.md`、`MEMORY.md` 等）。v1 不在面板内编辑，只显示路径，用户手动编辑文件，下一轮生效。 |
 | 家目录作用域 | `homeScope` | 房间 settings 之一：`project`（默认，工作区级共享路径）或 `room`（房间级）。路径位于 `dataDir/homes/` 下（`projects/<workspaceId>/home/<memberId>` 或 `rooms/<roomId>/home/<memberId>`）。 |
@@ -19,7 +20,7 @@
 
 | 术语 | 英文 / 标识 | 含义 |
 | --- | --- | --- |
-| 轮次 | Turn | 一次「执行」请求：指定任务文本与目标成员，按成员分别执行并汇报结果。记录在 `rooms/<roomId>/turns.jsonl`，状态为 `queued` / `running` / `done` / `failed` / `cancelled`。 |
+| 轮次 | Turn | 一次「执行」请求：指定任务文本与目标成员，按成员分别执行并汇报结果。记录在 `rooms/<roomId>/turns.jsonl`，状态为 `queued` / `running` / `done` / `failed` / `cancelled`。失败/取消轮可在历史里重试，新轮记录 `retryOf` 指向源轮；源轮重试成功后原失败轮默认折叠并标注「已重试成功」（历史保留）。 |
 | 串行 | `serial` | 默认执行模式：执行成员按顺序执行；受串行锁约束。 |
 | 并行 | `parallel` | 执行模式：每个执行成员在独立 git worktree 中执行。需要房间风险确认（`riskConfirmations.parallel`）且工作区是 git 仓库；DSH 成员的并行还要求宿主提供 worktree 服务（可选 `@deepseek-ai/dsh-experimental-forge-bundle`）。结果不自动合并，只在轮次汇总给出分支与 `git diff --stat` 摘要。 |
 | 串行锁 | Serial lock | 限制同一时间只有一个轮次执行的锁；作用域由 Config `lockScope` 决定：`workspace`（默认，同一工作区所有房间共用）或 `room`（按房间）。 |

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * Checks that locale/en.json and locale/zh-CN.json mirror the inline client
- * MESSAGES table (same keys, same values), and that the client's inlined
- * permission tier constants match lib/util.js, so the copies cannot drift.
+ * Checks that locale/en.json, locale/zh.json and locale/zh-CN.json mirror the
+ * inline client MESSAGES table (same keys, same values), and that the client's
+ * inlined permission tier constants match lib/util.js, so the copies cannot drift.
+ * DSH plugin metadata reads locale files by id (`zh`, `en`); `zh-CN.json` is
+ * kept as a compatibility mirror of `zh.json`.
  *
  * Run: node scripts/check-locale-consistency.mjs
  */
@@ -55,7 +57,7 @@ const messages = new Function('return ' + source.slice(open, end))()
 
 let failures = 0
 let compared = 0
-for (const [lang, file] of [['zh', 'zh-CN.json'], ['en', 'en.json']]) {
+for (const [lang, file] of [['zh', 'zh.json'], ['zh', 'zh-CN.json'], ['en', 'en.json']]) {
   const raw = JSON.parse(readFileSync(join(root, 'locale', file), 'utf8'))
   const expected = messages[lang]
   if (!expected || typeof expected !== 'object') {

@@ -144,9 +144,9 @@ window.__ModuleLoader__.load({
 
     // ---------- i18n ----------
 
-    const MESSAGES = {
+      const MESSAGES = {
       zh: {
-        panel: '群聊',
+        panel: 'Agent Hub',
         workspace: '工作区',
         workspaces: '工作区',
         noWorkspaces: '没有可用的工作区。请在 DSH 中打开一个工作区后重试。',
@@ -217,6 +217,19 @@ window.__ModuleLoader__.load({
         saveSettings: '保存设置',
         settingsSaved: '设置已保存',
         definitionsReadOnly: '只读（编辑 definitions.json 后重启生效）',
+        acpDiscoveryTitle: '本机 ACP Agent',
+        acpDiscoveryHint: '扫描本机 ACP CLI，完成握手验证后可显式导入为定义。',
+        acpDiscoveryScan: '扫描本机',
+        acpDiscoveryScanning: '扫描中…',
+        acpDiscoveryRescan: '重新扫描',
+        acpDiscoveryNone: '未发现可用的本机 ACP Agent',
+        acpDiscoveryFound: '发现 {count} 个可用 ACP Agent',
+        acpDiscoveryImport: '导入为定义',
+        acpDiscoveryImporting: '导入中…',
+        acpDiscoveryExisting: '已存在',
+        acpDiscoveryImported: '已导入 {name}',
+        acpDiscoveryVersion: '版本：{version}',
+        acpDiscoveryAuthHint: '登录提示：{hint}',
         type: '类型',
         defaultTier: '默认权限档',
         supportedTiers: '支持权限档',
@@ -399,7 +412,7 @@ window.__ModuleLoader__.load({
         err_HTTP_503: '服务暂不可用',
       },
       en: {
-        panel: 'Group Chat',
+        panel: 'Agent Hub',
         workspace: 'Workspace',
         workspaces: 'Workspaces',
         noWorkspaces: 'No workspace is available. Open a workspace in DSH and try again.',
@@ -470,6 +483,19 @@ window.__ModuleLoader__.load({
         saveSettings: 'Save settings',
         settingsSaved: 'Settings saved',
         definitionsReadOnly: 'Read-only (edit definitions.json and restart to change)',
+        acpDiscoveryTitle: 'Local ACP agents',
+        acpDiscoveryHint: 'Scan local ACP CLIs, verify them with a handshake, then import a definition explicitly.',
+        acpDiscoveryScan: 'Scan local',
+        acpDiscoveryScanning: 'Scanning…',
+        acpDiscoveryRescan: 'Scan again',
+        acpDiscoveryNone: 'No available local ACP agent found',
+        acpDiscoveryFound: '{count} available ACP agent(s) found',
+        acpDiscoveryImport: 'Import as definition',
+        acpDiscoveryImporting: 'Importing…',
+        acpDiscoveryExisting: 'Already exists',
+        acpDiscoveryImported: 'Imported {name}',
+        acpDiscoveryVersion: 'Version: {version}',
+        acpDiscoveryAuthHint: 'Login hint: {hint}',
         type: 'Type',
         defaultTier: 'Default tier',
         supportedTiers: 'Supported tiers',
@@ -980,14 +1006,43 @@ window.__ModuleLoader__.load({
     // ---------- panels ----------
 
     function DefinitionsPanel(props) {
-      const { t, definitions, probeResults, onProbe, busy, canProbe } = props
+      const { t, definitions, probeResults, onProbe, busy, canProbe, discovery, discoverBusy, canDiscover, onDiscover, importBusyId, onImport } = props
       const T = function (key, params) { return fmt(t(key), params) }
-      if (!definitions || definitions.length === 0) {
-        return h('div', { style: { color: COLORS.secondary, fontSize: 12 } }, t('noDefinitions'))
-      }
-      return h('div', { style: STYLES.col },
-        h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('definitionsReadOnly')),
-        definitions.map(function (def) {
+      const agents = discovery && Array.isArray(discovery.agents) ? discovery.agents : null
+      const discoveryBlock = h('div', { style: { ...STYLES.card, marginBottom: 8 }, 'data-testid': 'acp-discovery' },
+        h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+          h('div', { style: { fontWeight: 600, fontSize: 12 } }, t('acpDiscoveryTitle')),
+          h(Btn, {
+            disabled: discoverBusy || !canDiscover,
+            onClick: function () { onDiscover(true) },
+            'data-testid': 'acp-discovery-scan',
+          }, discoverBusy ? t('acpDiscoveryScanning') : (agents ? t('acpDiscoveryRescan') : t('acpDiscoveryScan')))),
+        h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('acpDiscoveryHint')),
+        agents === null ? null : (agents.length === 0
+          ? h('div', { style: { fontSize: 12, color: COLORS.secondary }, 'data-testid': 'acp-discovery-none' }, t('acpDiscoveryNone'))
+          : [
+            h('div', { style: { fontSize: 12, color: COLORS.secondary }, 'data-testid': 'acp-discovery-found' }, T('acpDiscoveryFound', { count: agents.length })),
+            agents.map(function (agent) {
+              const importing = importBusyId === agent.id
+              const disabled = !canDiscover || !agent.canImport || !!importBusyId
+              return h('div', { key: agent.id, style: { ...STYLES.card, marginTop: 6 }, 'data-testid': 'acp-agent-' + agent.id },
+                h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+                  h('div', { style: { fontWeight: 600, fontSize: 12 } }, agent.displayName || agent.id),
+                  h(Btn, {
+                    disabled: disabled,
+                    onClick: function () { onImport(agent) },
+                    'data-testid': 'acp-import-' + agent.id,
+                  }, importing ? t('acpDiscoveryImporting') : (agent.existing ? t('acpDiscoveryExisting') : t('acpDiscoveryImport')))),
+                h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, agent.id + ' · ' + (agent.command || '')),
+                agent.description ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, agent.description) : null,
+                agent.version ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('acpDiscoveryVersion', { version: agent.version })) : null,
+                agent.authHint ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, T('acpDiscoveryAuthHint', { hint: agent.authHint })) : null
+              )
+            }),
+          ]))
+      const definitionsBlock = !definitions || definitions.length === 0
+        ? h('div', { style: { color: COLORS.secondary, fontSize: 12 } }, t('noDefinitions'))
+        : definitions.map(function (def) {
           const result = probeResults[def.id]
           return h('div', { key: def.id, style: STYLES.card, 'data-testid': 'definition-' + def.id },
             h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
@@ -1018,7 +1073,12 @@ window.__ModuleLoader__.load({
             result.authHint ? '\n' + T('probeHint', { hint: result.authHint }) : '',
             result.command ? '\n' + T('probeCommand', { command: result.command }) : '',
             result.error ? '\n' + T('probeErrorText', { error: result.error }) : '') : null)
-        }))
+        })
+      return h('div', { style: STYLES.col },
+        discoveryBlock,
+        h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('definitionsReadOnly')),
+        definitionsBlock
+      )
     }
 
     function MembersPanel(props) {
@@ -1316,6 +1376,9 @@ window.__ModuleLoader__.load({
       const [loadMorePartial, setLoadMorePartial] = useState(null)
       const [probeResults, setProbeResults] = useState({})
       const [probeBusyId, setProbeBusyId] = useState(null)
+      const [acpDiscovery, setAcpDiscovery] = useState(null)
+      const [acpDiscoverBusy, setAcpDiscoverBusy] = useState(false)
+      const [acpImportBusyId, setAcpImportBusyId] = useState(null)
 
       const roomIdRef = useRef(roomId)
       roomIdRef.current = roomId
@@ -1327,6 +1390,7 @@ window.__ModuleLoader__.load({
       const toastTimerRef = useRef(null)
       const messagesRef = useRef(null)
       const lastMessageCountRef = useRef(0)
+      const acpDiscoveryAskedRef = useRef(false)
       const pendingRoomRef = useRef(null)
       const selfDeletedRoomsRef = useRef(new Set())
       const earlierRef = useRef({ roomId: '', anchor: null, cursor: 0 })
@@ -1586,6 +1650,13 @@ window.__ModuleLoader__.load({
       const staleReadonly = !!(readonly && (readonly.reason === 'deleted' || readonly.reason === 'missing-dir'))
       const canDisconnect = !!(room && !bootLocked && (!readonly || staleReadonly))
       const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
+      const canDiscover = !!(boot && !bootLocked)
+      useEffect(function () {
+        if (!rightOpen || rightTab !== 'definitions' || !boot || bootLocked) return
+        if (acpDiscoveryAskedRef.current) return
+        acpDiscoveryAskedRef.current = true
+        discoverAcpAgents(false)
+      }, [rightOpen, rightTab, boot, bootLocked])
 
       // auto-scroll message list when near bottom or room changed
       useEffect(function () {
@@ -1968,6 +2039,33 @@ window.__ModuleLoader__.load({
           const res = await apiCall('POST', '/definitions/' + pathId(def.id) + '/probe', { requestId: newId() })
           setProbeResults(function (prev) { return Object.assign({}, prev, { [def.id]: res }) })
         } catch (err) { notifyError(err) } finally { setProbeBusyId(null) }
+      }
+      async function discoverAcpAgents(force) {
+        if (acpDiscoverBusy) return
+        setAcpDiscoverBusy(true)
+        try {
+          const body = { requestId: newId() }
+          if (force) body.force = true
+          const res = await apiCall('POST', '/acp-agents/discover', body)
+          setAcpDiscovery(res)
+        } catch (err) { notifyError(err) } finally { setAcpDiscoverBusy(false) }
+      }
+      async function importAcpAgent(agent) {
+        if (acpImportBusyId) return
+        setAcpImportBusyId(agent.id)
+        try {
+          await apiCall('POST', '/acp-agents/import', { requestId: newId(), agentId: agent.id })
+          notify('ok', fmt(t('acpDiscoveryImported'), { name: agent.displayName || agent.id }))
+          setAcpDiscovery(function (prev) {
+            if (!prev || !Array.isArray(prev.agents)) return prev
+            return Object.assign({}, prev, {
+              agents: prev.agents.map(function (item) {
+                return item.id === agent.id ? Object.assign({}, item, { existing: true, canImport: false }) : item
+              }),
+            })
+          })
+          refreshBoot()
+        } catch (err) { notifyError(err) } finally { setAcpImportBusyId(null) }
       }
       async function sendHandoff(values, errorKind) {
         if (errorKind) {
@@ -2517,6 +2615,8 @@ window.__ModuleLoader__.load({
         rightBody = h(DefinitionsPanel, {
           t: t, definitions: definitions, probeResults: probeResults,
           onProbe: probeDefinition, busy: busy || !!probeBusyId, canProbe: canProbe,
+          discovery: acpDiscovery, discoverBusy: acpDiscoverBusy, canDiscover: canDiscover,
+          onDiscover: discoverAcpAgents, importBusyId: acpImportBusyId, onImport: importAcpAgent,
         })
       } else if (rightTab === 'handoff') {
         rightBody = room ? h(HandoffPanel, {

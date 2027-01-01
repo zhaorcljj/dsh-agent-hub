@@ -2,7 +2,7 @@
 
 本文档给出 `dsh-plugin-agent-hub` 的安装、启用与首次使用分步流程。每一步都写明操作与**验证点**。
 
-> 状态说明：v1 支持 Linux 与 Windows 宿主，Linux + DSH Web/Desktop 已有验证记录；Windows 支持已实现，待 Win10 Desktop 实机验证（验证通过前不宣称正式支持）。Linux Desktop 使用独立的 `desktop` profile，**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 不支持。非 Linux/Windows 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
+> 状态说明：v1 支持 Linux 与 Windows 宿主，Linux + DSH Web/Desktop 已有验证记录；Windows 支持已实现并在 Win10 22H2 + DSH Desktop 0.4.1-alpha.1 实机验证主要功能通过（完整退出重启 Desktop、语言切换与空态未覆盖）。Linux Desktop 使用独立的 `desktop` profile，**Linux Desktop 已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；macOS 不支持。非 Linux/Windows 宿主不注册业务路由，只保留最小 bootstrap 返回 501 `UNSUPPORTED_PLATFORM`。
 >
 > 说明：本文档以文字步骤与界面检查点为主，不依赖截图；界面文案与位置可能随 DSH 版本变化，请以实际界面为准。
 
@@ -53,7 +53,7 @@ DSH 以 bundle 形式安装插件，也可以用插件管理能力安装本地�
 
 > 也可以通过 DSH 的 bundle/本地插件安装入口安装同一目录（与命令行安装等价），安装一次即可。不要手工改 profile 的 `package.json` / `cordis.patch.yml` 来模拟安装——`cordis.patch.yml` 只用于 Config 覆盖与自定义扩展。
 
-### Desktop（Linux；**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；Windows Desktop 待 Win10 实机验证）
+### Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-28），正式构建/官方包复验前不宣称正式支持**；Windows：**已在 Win10 22H2 + DSH Desktop 0.4.1-alpha.1 实机验证主要功能通过**）
 
 Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `DSH_*` 环境变量：
 
@@ -61,7 +61,7 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 2. **完全退出** Desktop（关窗只是隐藏；从应用菜单/托盘退出）；
 3. 确认终端可用 Desktop 内置的 `dsh` 命令（不是 npm 全局安装的 `dsh`；可用 `which dsh` / `dsh --version` 核对）；
 4. 执行：`dsh plugin --profile desktop add "file:<本仓库绝对路径>"`（或发布后用 `add dsh-plugin-agent-hub`）；Windows 在 PowerShell 中把 `<本仓库绝对路径>` 换成 `C:\...` 路径；
-5. 重新打开 Desktop，在插件页确认已启用（侧栏出现「群聊」即成功）。
+5. 重新打开 Desktop，在插件页确认已启用（侧栏出现「Agent Hub」即成功）。
 - 不要运行 `dsh --profile desktop`（会被拒绝）。
 - `web` 与 `desktop` 两个 profile 各自独立安装/启用/升级/卸载。
 
@@ -70,13 +70,13 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 | 验证点 | 期望 | 失败时 |
 | --- | --- | --- |
 | 插件页状态 | `dsh-plugin-agent-hub` 已启用 | 检查 profile 依赖、DSH 启动日志与插件错误提示 |
-| 侧栏入口 | 侧栏出现一级「群聊」入口，点击打开主区独立面板 | 确认使用的是支持 Linux/Windows 的宿主、插件已加载 |
+| 侧栏入口 | 侧栏出现一级「Agent Hub」入口，点击打开主区独立面板 | 确认使用的是支持 Linux/Windows 的宿主、插件已加载 |
 | 接口 | 已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200，`locked: false`；返回含 `dataDir`、`rooms`、`staleRooms`、`workspaces`、`startupWarnings`，以及 `definitions`、`integrity` | 401 为网关未认证（需 owner 登录）；`locked: true` 为同一数据目录已有实例（bootstrap 仍返回 200 并带 `lock` 占锁信息，写路由返回 409 `LOCKED`）；非 Linux/Windows 返回 501 `UNSUPPORTED_PLATFORM` |
 | 空态 | 无工作区时提示先创建工作区；有工作区无房间时提示「新建群聊」 | — |
 
 > 注意：HTTP 路由只接受 DSH owner 调用（依赖 DSH Web 网关的 auth 与 Origin 防护）；未认证请求在进入插件前由网关返回 401 纯文本 `unauthorized`。
 
-**界面检查点（C-1）**：启用并刷新后，侧栏应出现一级「群聊」入口；点击后主区打开独立面板。没有工作区时应显示先创建工作区的提示；已有工作区但没有房间时显示「新建群聊」引导。
+**界面检查点（C-1）**：启用并刷新后，侧栏应出现一级「Agent Hub」入口；点击后主区打开独立面板。没有工作区时应显示先创建工作区的提示；已有工作区但没有房间时显示「新建群聊」引导。
 
 ## 四、首次使用流程（启用后）
 
@@ -87,9 +87,9 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 ```
 
 1. 在 DSH 中创建或选择一个工作区（DSH 称 Workspace）。
-2. 侧栏点「群聊」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
+2. 侧栏点「Agent Hub」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
 3. 点「新建群聊」为工作区创建房间；一个工作区可建多个房间。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义。添加后首次发言才启动成员。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在「定义」页扫描本机 ACP Agent 并显式导入为新定义）。添加后首次发言才启动成员。
 5. **首次启用某个 ACP 定义、ACP 成员权限档新增即为 `full` 或首次切到 `full`、首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`（ACP 与 acp-full 均按 definitionId 独立确认；添加 full ACP 成员同样需 `acp-full` 确认），通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], acpFull: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
 6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。**「发送」发送的是讨论消息（固定串行，不开启并行 worktree 执行）；「执行」才按房间的串行/并行设置运行任务轮次。**
 7. 需要成员动手时点「执行」并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。
