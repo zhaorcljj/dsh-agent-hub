@@ -132,6 +132,7 @@ setInterval(() => {}, 1000)
 
   check('catalog includes kimi-code with kimi acp', ACP_AGENT_CATALOG.some(item => item.id === 'kimi-code' && item.candidates?.[0]?.command === 'kimi' && item.candidates[0].args?.[0] === 'acp'))
   check('catalog includes qoder-cn with qodercn --acp', ACP_AGENT_CATALOG.some(item => item.id === 'qoder-cn' && item.candidates?.[0]?.command === 'qodercn' && item.candidates[0].args?.[0] === '--acp'))
+  check('catalog includes doubao with acp serve', ACP_AGENT_CATALOG.some(item => item.id === 'doubao' && item.candidates?.[0]?.command === 'doubao' && item.candidates[0].args?.join(' ') === 'acp serve'))
   check('catalog has unique ids', new Set(ACP_AGENT_CATALOG.map(item => item.id)).size === ACP_AGENT_CATALOG.length)
   check('catalog does not contain npx-only adapters', !ACP_AGENT_CATALOG.some(item => item.candidates.some(candidate => candidate.command === 'npx')))
 

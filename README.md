@@ -2,7 +2,7 @@
 
 > 支持范围：v1 支持 **Linux 与 Windows** 宿主；Linux + DSH Web/Desktop 已有验证记录，Windows 支持已实现并在 Win10 22H2 + DSH Desktop 0.4.1-alpha.1 实机验证主要功能通过（DSH/ACP 成员执行、取消、重试折叠、热更新、F5 刷新持久化；完整退出重启 Desktop、语言切换与空态未覆盖）；macOS 不支持。非 Linux/Windows 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
 
-DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**群聊房间承载的多 Agent 协作：同一工作区可以有多个群聊房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「Agent Hub」+ 主区独立面板。
+DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**房间承载的多 Agent 协作：同一工作区可以有多个房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「Agent Hub」图标 + 主区独立面板；定义管理位于 DSH 设置中的「Agent Hub」分区。
 
 ## 文档索引
 
@@ -15,11 +15,11 @@ DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区
 | [docs/glossary.md](docs/glossary.md) | 术语表（角色、房间、成员、定义、handoff、串行/并行、临时 ACP、pending 等） |
 | [docs/README.md](docs/README.md) | 专题文档索引与状态标注 |
 
-## 功能概览（v1：群聊视图）
+## 功能概览（v1：房间视图）
 
-v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按可复用模块组织，不承诺独立于群聊的对外 API 或独立视图。
+v1 交付房间视图；成员定义/权限/调度隔离/handoff/人格记忆按可复用模块组织，不承诺独立于房间的对外 API 或独立视图。
 
-- 工作区级群聊房间：一个工作区可以有多个房间，房间不隶属任何会话
+- 工作区级房间：一个工作区可以有多个房间，房间不隶属任何会话
 - 成员：DSH 内置成员 + 外部 ACP 成员（Kimi Code、Qoder CN），支持同类型多实例；成员模型可选（视 DSH 内置成员或 ACP agent 自身能力）
 - 每个成员独立的权限档：「跟随」/「询问」/「完全」（对应 `follow` / `ask` / `full`，与客户端 UI 标签一致；具体行为因成员类型而异，见「安全须知」）
 - 执行模式：serial（默认，工作区级锁）/ parallel（每个执行成员独立 worktree；worktree 名与分支名统一为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；队列中的轮次显示等待原因（`waitingOn`）与位置（`position`），可取消排队
@@ -31,7 +31,7 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 ## 能力与限制（摘要）
 
-- **v1 是工作区级群聊**：一个工作区多个房间；讨论 + 成员执行 + 手动 handoff；不自动接力、不自动生成结论。
+- **v1 是工作区级房间协作**：一个工作区多个房间；讨论 + 成员执行 + 手动 handoff；不自动接力、不自动生成结论。
 - **外部 ACP 成员**：不受 DSH sandbox 约束、继承 `process.env`、以当前用户权限运行；凭据由各 CLI 自己管理，插件不保存也不做登录流程。
 - **parallel 需要 git 工作区，且 DSH 成员需要宿主启用 worktree 服务**：DSH 0.3.0-rc.4 的发布 profile **默认未启用**该功能。请在 Web/Desktop 的**插件页面 → 官方**分组启用内置的「变更请求与工作树」组合包（`@deepseek-ai/dsh-experimental-forge-bundle`，它会挂载 `@deepseek-ai/dsh-experimental-worktree` 等服务），或在 profile 的 `cordis.patch.yml` 中自行 insert 相应插件。服务未启用或不可用时，DSH 成员的 parallel 会被拒绝并提示，请改用 serial；ACP 成员的 parallel 不受影响；serial 不需要 worktree。
 - **串行锁默认工作区级**：一个工作区同一时刻只有一个成员在跑（`lockScope` 可改 `room`）。
@@ -47,7 +47,7 @@ v1 交付群聊视图；成员定义/权限/调度隔离/handoff/人格记忆按
 | 术语 | 一句话 |
 | --- | --- |
 | 工作区（Workspace） | DSH 的项目/目录；Agent Hub 按工作区挂房间与数据 |
-| 房间（room） | 工作区下的一个群聊；不隶属任何会话 |
+| 房间（room） | 工作区下的一个协作房间；不隶属任何会话 |
 | 成员（member） | 房间里的一个 agent（DSH 内置或外部 ACP）；含权限档、模型、人格 |
 | 定义（definition） | `definitions.json` 中的成员模板（`dsh`/`acp` 类型）；房间添加成员后成为成员 |
 | 临时 ACP 会话（record） | 成员主 ACP 记录无法复用（如会话/模式不匹配）时启动的独立 ACP 会话记录，保存在房间数据（`room.temporaryAcpRecords`）中；随插件关闭、成员断开/移除、房间删除终止并从房间记录移除（详见生命周期矩阵） |
@@ -120,16 +120,16 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 1. 在 DSH 中创建或选择一个工作区（Workspace）。
 2. 侧栏点「Agent Hub」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
-3. 点「+ 新建群聊」，一个工作区可建多个房间。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在「定义」页点「扫描本机」发现本机 ACP Agent 并显式导入为新定义）。添加后首次发言才启动成员。**首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需先确认风险**：作用域 `riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`；ACP 与 ACP full 均按 `definitionId` 逐个确认（独立，不沿用），`parallel` 为布尔。确认通过独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /agent-hub/api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], acpFull: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；服务端门控入口包含创建房间、`PATCH`、执行轮次，添加 ACP 成员（`POST /agent-hub/api/rooms/:roomId/members` 前需先完成该 ACP 定义的风险确认），以及将 ACP 成员权限档首次切到 `full`（`PATCH /agent-hub/api/rooms/:roomId/members/:memberId` 前需先完成该定义 `acp-full` 风险确认）；添加权限档为 `full` 的 ACP 成员同样需要该定义的 `acp-full` 确认（`POST /agent-hub/api/rooms/:roomId/members` 未确认返回 409，details `{ scope: 'acp-full', definitionId }`，与 `acp` 确认独立）。未确认返回 409 `RISK_CONFIRMATION_REQUIRED`，请求非法返回 400 `RISK_CONFIRMATION_INVALID`。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
+3. 点「+ 新建房间」，一个工作区可建多个房间；选中房间后可在房间行右侧重命名或删除。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在 DSH 设置 → Agent Hub 中扫描本机 ACP Agent 并显式导入为新定义）。添加后首次发言才启动成员。**首次启用某个 ACP 定义、ACP 成员权限档首次切到 `full` 或首次切到 `parallel` 前需先确认风险**：作用域 `riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`；ACP 与 ACP full 均按 `definitionId` 逐个确认（独立，不沿用），`parallel` 为布尔。确认通过独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改；`POST /agent-hub/api/rooms` 不接受 `riskConfirmations`（服务端固定初始化 `{ acp: [], acpFull: [], parallel: false }`），其 `executionMode` 为 `parallel` 且未确认时返回 `RISK_CONFIRMATION_REQUIRED`（409）；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），`PATCH` 禁止写 `riskConfirmations`；服务端门控入口包含创建房间、`PATCH`、执行轮次，添加 ACP 成员（`POST /agent-hub/api/rooms/:roomId/members` 前需先完成该 ACP 定义的风险确认），以及将 ACP 成员权限档首次切到 `full`（`PATCH /agent-hub/api/rooms/:roomId/members/:memberId` 前需先完成该定义 `acp-full` 风险确认）；添加权限档为 `full` 的 ACP 成员同样需要该定义的 `acp-full` 确认（`POST /agent-hub/api/rooms/:roomId/members` 未确认返回 409，details `{ scope: 'acp-full', definitionId }`，与 `acp` 确认独立）。未确认返回 409 `RISK_CONFIRMATION_REQUIRED`，请求非法返回 400 `RISK_CONFIRMATION_INVALID`。从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。确认状态持久化。
 5. 发消息讨论；`@成员` 指定发言者；不 `@` 时全员按成员列表顺序。需要成员动手时用「执行」按钮并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。**注意两个按钮的区别：「发送」发送讨论消息（固定串行讨论，不开启并行 worktree 执行）；「执行」按房间的串行/并行设置运行任务轮次。并行模式下「发送」仍为讨论。**
 6. 讨论出结论后进入「移交」页签（tabsHandoff）→ 手动整理/编辑并确认结论（v1 不自动生成结论草稿）→ 选择目标（同一工作区未归档会话或新建）→ 目标会话的实际 preset 需确认（`acknowledgedAgentPreset` 与 UI 展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→ 点「发起移交」→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档（不自动取消归档）。
 
-空态：没有工作区时提示先创建工作区；有工作区但无房间时提示「+ 新建群聊」；房间没有成员时提示添加成员；房间没有消息时提示发第一句；失效工作区（房间只读）时显示「失效工作区」入口与恢复说明。
+空态：没有工作区时提示先创建工作区；有工作区但无房间时提示「+ 新建房间」；房间没有成员时提示添加成员；房间没有消息时提示发第一句；失效工作区（房间只读）时显示「失效工作区」入口与恢复说明。
 
 ## 成员定义（definitions.json）
 
-成员定义保存在 `<dataDir>/definitions.json`（默认 `$DSH_HOME/data/agent-hub/definitions.json`；随 `Config.dataDir`；首次启动写入内置定义）。面板「定义」页可查看定义、探测可用性，并自动/手动扫描本机 ACP Agent，把通过真实 ACP `initialize` 握手验证的 Agent **显式导入**为新定义；导入只追加定义、不覆盖已有 id。定义的编辑/删除仍需管理员手工修改 `definitions.json` 后**重启 DSH 生效**；v1 不提供通用 definitions 编辑/删除 API 或显式确认 API。
+成员定义保存在 `<dataDir>/definitions.json`（默认 `$DSH_HOME/data/agent-hub/definitions.json`；随 `Config.dataDir`；首次启动写入内置定义）。DSH 设置 → Agent Hub（成员定义与 ACP Agent）中可查看定义、探测可用性，并自动/手动扫描本机 ACP Agent，把通过真实 ACP `initialize` 握手验证的 Agent **显式导入**为新定义；导入只追加定义、不覆盖已有 id。定义的编辑/删除仍需管理员手工修改 `definitions.json` 后**重启 DSH 生效**；v1 不提供通用 definitions 编辑/删除 API 或显式确认 API。
 
 字段：`id`、`type`（`dsh` / `acp`）、`displayName`、`description`、`role`、`persona`、`dsh.agentPreset`（v1 固定 `agent-hub-member`，不可配；实现通过 resolve/mount 挂载）、`acp.command`、`acp.args`、`acp.env`、`acp.authHint`、`acp.permissionArgs.full`、`models`、`supportedTiers`、`defaultTier`、`memoryTemplate`、`createdAt`、`updatedAt`（系统维护）。
 
@@ -154,8 +154,8 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 ### ACP Agent 自动发现与导入
 
-- 扫描内置的已知 ACP Agent 目录（Kimi Code、Qoder CN、OpenCode、Cursor Agent、GitHub Copilot CLI、Gemini CLI、Cline、Goose、Qwen Code、Factory Droid、Devin、Grok Build、Antigravity、Kiro CLI、Auggie、Kilo、Mistral Vibe、Junie、CodeBuddy、Hermes），按 `PATH` 解析可执行文件（Windows 按 `PATHEXT` 解析 `.exe`/`.cmd` 等），并对每个候选执行一次真实 ACP `initialize` 握手（不发起 `session/new`，不验证登录态）；仅握手成功的 Agent 会列出。
-- 「定义」页首次打开自动扫描一次，可点「重新扫描」绕过结果缓存；只有在 `definitions` 完整性未暂停且定义 id 尚不存在时才可导入。导入会把该 Agent（候选命令与参数）追加为一条 `acp` 定义，原子更新 `definitions.json` 与 `definitions.sha256`，并刷新定义列表。
+- 扫描内置的已知 ACP Agent 目录（Kimi Code、Qoder CN、OpenCode、Cursor Agent、GitHub Copilot CLI、Gemini CLI、Cline、Goose、Qwen Code、Factory Droid、Devin、Grok Build、Antigravity、Kiro CLI、Auggie、Kilo、Mistral Vibe、Junie、CodeBuddy、Hermes、Doubao CLI），按 `PATH` 解析可执行文件（Windows 按 `PATHEXT` 解析 `.exe`/`.cmd` 等），并对每个候选执行一次真实 ACP `initialize` 握手（不发起 `session/new`，不验证登录态）；仅握手成功的 Agent 会列出。
+- DSH 设置 → Agent Hub 首次打开自动扫描一次，可点「重新扫描」绕过结果缓存；只有在 `definitions` 完整性未暂停且定义 id 尚不存在时才可导入。导入会把该 Agent（候选命令与参数）追加为一条 `acp` 定义，原子更新 `definitions.json` 与 `definitions.sha256`，并刷新定义列表。
 - API：`POST /agent-hub/api/acp-agents/discover`（body 可选 `force: true`）返回 `{ scannedAt, agents: [{ id, displayName, command, resolvedPath, protocolVersion, version?, authHint?, existing, canImport, ... }] }`；`POST /agent-hub/api/acp-agents/import`（body `{ agentId }`）重新验证后导入，返回 `{ definition, integrity }`。已有 id 返回 400，未安装或握手失败返回 404，完整性暂停返回 409 `DEFINITIONS_UNCONFIRMED`，锁冲突返回 409 `LOCKED`。
 
 ### definitions SHA-256 基线（`dataDir/definitions.sha256`）

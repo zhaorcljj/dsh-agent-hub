@@ -150,10 +150,10 @@ window.__ModuleLoader__.load({
         workspace: '工作区',
         workspaces: '工作区',
         noWorkspaces: '没有可用的工作区。请在 DSH 中打开一个工作区后重试。',
-        workspaceUnavailable: '该工作区当前不可用，无法新建群聊',
-        newRoom: '新建群聊',
-        roomTitle: '群聊标题',
-        roomTitlePlaceholder: '输入群聊标题',
+        workspaceUnavailable: '该工作区当前不可用，无法新建房间',
+        newRoom: '新建房间',
+        roomTitle: '房间标题',
+        roomTitlePlaceholder: '输入房间标题',
         create: '创建',
         rename: '重命名',
         delete: '删除',
@@ -161,10 +161,10 @@ window.__ModuleLoader__.load({
         confirm: '确认',
         save: '保存',
         copy: '复制',
-        rooms: '群聊',
-        noRooms: '该工作区还没有群聊',
-        staleRooms: '只读 / 失效群聊',
-        noRoomSelected: '请选择一个群聊，或新建群聊',
+        rooms: '房间',
+        noRooms: '该工作区还没有房间',
+        staleRooms: '只读 / 失效房间',
+        noRoomSelected: '请选择一个房间，或新建房间',
         noMessages: '还没有消息',
         noMembers: '还没有成员',
         noDefinitions: '没有可用的成员定义',
@@ -197,14 +197,14 @@ window.__ModuleLoader__.load({
         memberRemoved: '已移除成员',
         memberDisconnected: '已断开成员',
         confirmRemoveMember: '确认移除成员「{name}」？',
-        confirmRemoveMemberBody: '移除会从群聊移除该成员并删除其成员配置；取消该成员正在执行和排队的轮次，并等待本轮 runTurn/worktree exit 后释放；该成员的 DSH 隐藏会话按原规则归档，不删除 DSH 工作区/普通会话/worktree/分支；ACP 无会话归档；历史消息保留。此操作不可恢复。',
+        confirmRemoveMemberBody: '移除会从房间移除该成员并删除其成员配置；取消该成员正在执行和排队的轮次，并等待本轮 runTurn/worktree exit 后释放；该成员的 DSH 隐藏会话按原规则归档，不删除 DSH 工作区/普通会话/worktree/分支；ACP 无会话归档；历史消息保留。此操作不可恢复。',
         confirmDisconnectMember: '确认断开成员「{name}」？',
         confirmDisconnectMemberBody: '断开后会取消该成员正在执行和排队的轮次，并等待 runTurn/worktree exit 后释放句柄/进程：DSH 成员置为空闲（idle，保留隐藏会话，下次 resume 继续）；ACP 成员置为 offline（下次重建）。不删除 DSH 工作区/普通会话/worktree/分支，也不删除历史会话记录。',
-        confirmDeleteRoom: '确认删除群聊「{title}」？',
-        confirmDeleteRoomBody: '删除会先阻塞新轮次并取消该群聊未完成的轮次（等待退出上限 15 秒），随后在删除流程中取消剩余排队轮次、终止 ACP 进程、归档 DSH 成员隐藏会话，并移除该群聊及其消息、成员、轮次、审批、交接历史与房间级家目录（homeScope=room）；工作区级家目录、DSH 工作区/普通会话/worktree/分支保留，不级联删除。此操作不可恢复。',
+        confirmDeleteRoom: '确认删除房间「{title}」？',
+        confirmDeleteRoomBody: '删除会先阻塞新轮次并取消该房间未完成的轮次（等待退出上限 15 秒），随后在删除流程中取消剩余排队轮次、终止 ACP 进程、归档 DSH 成员隐藏会话，并移除该房间及其消息、成员、轮次、审批、交接历史与房间级家目录（homeScope=room）；工作区级家目录、DSH 工作区/普通会话/worktree/分支保留，不级联删除。此操作不可恢复。',
         confirmCleanupHeader: '人工清理项（插件不主动删除 worktree/分支）：',
-        renameRoom: '重命名群聊',
-        deleteRoom: '删除群聊',
+        renameRoom: '重命名房间',
+        deleteRoom: '删除房间',
         executionMode: '执行模式',
         modeSerial: '串行',
         modeParallel: '并行',
@@ -213,7 +213,7 @@ window.__ModuleLoader__.load({
         historyWindow: '历史窗口（条）',
         homeScope: '成员家目录范围',
         homeScopeProject: '跟随工作区',
-        homeScopeRoom: '跟随群聊',
+        homeScopeRoom: '跟随房间',
         saveSettings: '保存设置',
         settingsSaved: '设置已保存',
         definitionsReadOnly: '只读（编辑 definitions.json 后重启生效）',
@@ -305,7 +305,7 @@ window.__ModuleLoader__.load({
         readonlyHint: '只读状态下不能发送消息、执行、审批或修改成员。',
         connectionLost: '连接中断，正在重试…',
         bootError: '无法连接 Agent Hub API：{message}',
-        viewError: '无法加载群聊：{message}',
+        viewError: '无法加载房间：{message}',
         loadMore: '加载更早',
         loadMorePartial: '已加载到第 {seq} 条，可继续点击「加载更早」补齐',
         loadingMore: '加载中…',
@@ -376,6 +376,8 @@ window.__ModuleLoader__.load({
         tabsSettings: '设置',
         tabsDefinitions: '定义',
         tabsHandoff: '移交',
+        settingsSection: 'Agent Hub',
+        settingsTitle: '成员定义与 ACP Agent',
         panelToggle: '收起侧栏',
         panelToggleOpen: '显示侧栏',
         memberCount: '{count} 名成员',
@@ -642,6 +644,8 @@ window.__ModuleLoader__.load({
         tabsSettings: 'Settings',
         tabsDefinitions: 'Definitions',
         tabsHandoff: 'Handoff',
+        settingsSection: 'Agent Hub',
+        settingsTitle: 'Member definitions and ACP agents',
         panelToggle: 'Hide side panel',
         panelToggleOpen: 'Show side panel',
         memberCount: '{count} members',
@@ -693,6 +697,7 @@ window.__ModuleLoader__.load({
       warn: 'var(--dsw-alias-state-warn, #b7791f)',
       success: 'var(--dsw-alias-state-success, #2f855a)',
       brand: 'var(--dsw-alias-brand-primary, #3b82f6)',
+      tabActive: 'var(--dsw-alias-state-business-primary, #4d6bfe)',
       radius: 'var(--dsw-radius-md, 8px)',
     }
 
@@ -751,7 +756,8 @@ window.__ModuleLoader__.load({
         fontSize: 13, fontFamily: 'inherit', resize: 'vertical', lineHeight: 1.5,
       },
       rightTabs: {
-        display: 'flex', gap: 4, padding: '8px 8px 0', borderBottom: '1px solid ' + COLORS.border, flexShrink: 0,
+        display: 'flex', alignItems: 'flex-start', gap: 24, padding: '8px 12px 0',
+        borderBottom: '1px solid ' + COLORS.border, flexShrink: 0,
       },
       rightBody: { flex: 1, overflowY: 'auto', padding: 10, display: 'flex', flexDirection: 'column', gap: 10 },
       banner: {
@@ -759,23 +765,48 @@ window.__ModuleLoader__.load({
         borderBottom: '1px solid ' + COLORS.border, whiteSpace: 'pre-wrap', flexShrink: 0,
       },
       modalOverlay: {
-        position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex',
-        alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+        position: 'fixed', inset: 0, zIndex: 1000, display: 'flex',
+        alignItems: 'center', justifyContent: 'center', padding: 24, boxSizing: 'border-box',
+        background: 'var(--dsw-alias-bg-mask-1, rgba(0,0,0,0.45))',
+        backdropFilter: 'var(--dsw-mask-blur, none)',
       },
       modalCard: {
-        width: 480, maxWidth: '92vw', maxHeight: '88vh', overflowY: 'auto', borderRadius: 12,
-        background: COLORS.base, color: COLORS.primary, border: '1px solid ' + COLORS.border,
-        boxSizing: 'border-box', boxShadow: '0 12px 40px rgba(0,0,0,0.28)',
+        boxSizing: 'border-box', width: 'min(380px, 100%)', maxWidth: '100%',
+        maxHeight: 'calc(100vh - 48px)', overflowY: 'auto', display: 'flex',
+        flexDirection: 'column', gap: 20, padding: '0 0 24px', border: 'none',
+        borderRadius: 'var(--dsw-radius-panel, 16px)', background: COLORS.layer2,
+        color: COLORS.primary, boxShadow: 'var(--dsw-elevation-prominent, 0 12px 40px rgba(0,0,0,0.28))',
+      },
+      modalContent: {
+        display: 'flex', flexDirection: 'column', width: '100%',
       },
       modalHeader: {
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '12px 16px', borderBottom: '1px solid ' + COLORS.border,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+        padding: '22px 24px 12px',
       },
-      modalTitle: { fontWeight: 600, fontSize: 14 },
-      modalBody: { padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, lineHeight: 1.6 },
+      modalTitle: { margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 500, color: COLORS.primary },
+      modalClose: {
+        flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: 28, height: 28, padding: 0, border: 'none', cursor: 'pointer',
+        borderRadius: 'var(--dsw-radius-sm, 6px)', background: 'transparent', color: COLORS.secondary,
+      },
+      modalBody: {
+        marginTop: 8, padding: '0 24px', display: 'flex', flexDirection: 'column',
+        gap: 10, minWidth: 0, color: COLORS.primary,
+      },
       modalFooter: {
-        display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '10px 16px',
-        borderTop: '1px solid ' + COLORS.border,
+        display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, padding: '0 24px',
+      },
+      dialogInput: {
+        boxSizing: 'border-box', width: '100%', height: 44, padding: '7px 14px',
+        border: '0.5px solid var(--dsw-alias-border-l4, ' + COLORS.border + ')',
+        borderRadius: 'var(--dsw-radius-lg, 10px)', background: 'transparent',
+        fontSize: 14, fontWeight: 400, lineHeight: '22px', color: COLORS.primary,
+        fontFamily: 'inherit',
+      },
+      dialogText: {
+        margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 400, color: COLORS.primary,
+        whiteSpace: 'pre-wrap', wordBreak: 'break-word',
       },
       label: { fontSize: 12, color: COLORS.secondary, marginBottom: 2 },
       row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
@@ -792,13 +823,21 @@ window.__ModuleLoader__.load({
         boxShadow: '0 6px 24px rgba(0,0,0,0.2)',
       },
       tab: {
-        padding: '6px 10px', borderRadius: '6px 6px 0 0', border: '1px solid transparent',
-        borderBottom: 'none', background: 'transparent', color: COLORS.secondary, cursor: 'pointer',
-        fontSize: 12,
+        position: 'relative', marginBottom: -1, padding: '6px 0 8px',
+        border: 'none', borderBottom: '2px solid transparent', background: 'transparent',
+        borderBottomColor: 'transparent',
+        color: COLORS.tertiary, cursor: 'pointer', fontSize: 13, lineHeight: '16px',
+        fontWeight: 500, fontFamily: 'inherit',
       },
       tabActive: {
-        color: COLORS.primary, background: COLORS.base, borderColor: COLORS.border, fontWeight: 600,
+        color: COLORS.tabActive, borderBottomColor: COLORS.tabActive,
       },
+      iconButton: {
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28,
+        padding: 0, border: 'none', borderRadius: 6, background: 'transparent', color: COLORS.secondary,
+        cursor: 'pointer', flexShrink: 0, fontFamily: 'inherit', lineHeight: 1,
+      },
+      iconButtonSmall: { width: 22, height: 22 },
     }
 
     function Btn(props) {
@@ -820,8 +859,96 @@ window.__ModuleLoader__.load({
       }, children)
     }
 
+    function CloseIcon() {
+      return h('svg', {
+        width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.8, strokeLinecap: 'round', 'aria-hidden': true,
+      },
+      h('path', { d: 'M6 6l12 12' }),
+      h('path', { d: 'M18 6L6 18' }))
+    }
+
+    // DSH modal action buttons: 36px / 14px / radius-md, with outline + primary variants.
+    function DialogBtn(props) {
+      const { kind, style, disabled, children, ...rest } = props
+      const outline = {
+        background: 'transparent', color: COLORS.primary, border: '0.5px solid transparent',
+        boxShadow: 'inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsh-button-outline-color, var(--dsw-alias-border-l3, ' + COLORS.border + '))',
+      }
+      const palette = {
+        primary: {
+          background: 'var(--dsw-alias-button-primary-fill, ' + COLORS.primary + ')',
+          color: 'var(--dsw-alias-label-primary-foreground, ' + COLORS.base + ')',
+        },
+        danger: {
+          ...outline,
+          color: 'var(--dsw-alias-state-error-primary, ' + COLORS.error + ')',
+        },
+        ghost: { background: 'transparent', color: COLORS.primary, border: '0.5px solid transparent' },
+        default: outline,
+      }[kind || 'default']
+      return h('button', {
+        type: 'button', ...rest, disabled: !!disabled,
+        style: {
+          boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          gap: 4, height: 36, padding: '0 14px', border: 'none',
+          borderRadius: 'var(--dsw-radius-md, 8px)', background: 'transparent', color: COLORS.primary,
+          cursor: disabled ? 'not-allowed' : 'pointer', fontSize: 14, lineHeight: '22px',
+          fontWeight: 400, fontFamily: 'inherit', opacity: disabled ? 0.4 : 1,
+          ...palette, ...(style || {}),
+        },
+      }, children)
+    }
+
     function Chip(props) {
       return h('span', { style: { ...STYLES.chip, ...(props.style || {}) } }, props.children)
+    }
+
+    function IconBtn(props) {
+      const { style, disabled, children, ...rest } = props
+      return h('button', {
+        type: 'button',
+        ...rest,
+        disabled: !!disabled,
+        style: {
+          ...STYLES.iconButton,
+          ...(disabled ? { opacity: 0.45, cursor: 'not-allowed' } : null),
+          ...(style || {}),
+        },
+      }, children)
+    }
+
+    function PanelIcon(props) {
+      return h('svg', {
+        width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+      h('rect', { x: 3, y: 4, width: 18, height: 16, rx: 2 }),
+      h('path', { d: props && props.open ? 'M15 4v16' : 'M15 4v16' }))
+    }
+
+    function PencilIcon() {
+      return h('svg', {
+        width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+      h('path', { d: 'M4 20h4L19 9l-4-4L4 16v4z' }),
+      h('path', { d: 'M13.5 6.5l4 4' }))
+    }
+
+    function TrashIcon() {
+      return h('svg', {
+        width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+      h('path', { d: 'M4 7h16' }),
+      h('path', { d: 'M10 11v6' }),
+      h('path', { d: 'M14 11v6' }),
+      h('path', { d: 'M6 7l1 13h10l1-13' }),
+      h('path', { d: 'M9 7V4h6v3' }))
     }
 
     function Banner(props) {
@@ -839,14 +966,15 @@ window.__ModuleLoader__.load({
         style: STYLES.modalOverlay,
         onMouseDown: function (event) { if (event.target === event.currentTarget) onClose && onClose() },
       },
-      h('div', { role: 'dialog', 'aria-modal': 'true', style: STYLES.modalCard },
-        h('div', { style: STYLES.modalHeader },
-          h('div', { style: STYLES.modalTitle }, title),
-          h('button', {
-            type: 'button', 'aria-label': 'close', onClick: onClose,
-            style: { border: 'none', background: 'transparent', color: COLORS.secondary, fontSize: 18, cursor: 'pointer', lineHeight: 1 },
-          }, '\u00d7')),
-        h('div', { style: STYLES.modalBody }, children),
+      h('div', {
+        role: 'dialog', 'aria-modal': 'true', 'aria-label': title || '', style: STYLES.modalCard,
+        onKeyDown: function (event) { if (event.key === 'Escape') { event.preventDefault(); onClose && onClose() } },
+      },
+        h('div', { style: STYLES.modalContent },
+          h('div', { style: STYLES.modalHeader },
+            h('h2', { style: STYLES.modalTitle }, title),
+            h('button', { type: 'button', 'aria-label': 'close', onClick: onClose, style: STYLES.modalClose }, h(CloseIcon))),
+          children != null ? h('div', { style: STYLES.modalBody }, children) : null),
         footer ? h('div', { style: STYLES.modalFooter }, footer) : null))
     }
 
@@ -856,36 +984,57 @@ window.__ModuleLoader__.load({
         title: dialog.title || t('confirm'),
         onClose: function () { onDone(false) },
         footer: [
-          h(Btn, { key: 'cancel', onClick: function () { onDone(false) } }, t('cancel')),
-          h(Btn, { key: 'ok', kind: dialog.danger ? 'danger' : 'primary', onClick: function () { onDone(true) } }, dialog.confirmLabel || t('confirm')),
+          h(DialogBtn, { key: 'cancel', onClick: function () { onDone(false) } }, t('cancel')),
+          h(DialogBtn, { key: 'ok', kind: dialog.danger ? 'danger' : 'primary', onClick: function () { onDone(true) } }, dialog.confirmLabel || t('confirm')),
         ],
-      }, h('div', { style: { whiteSpace: 'pre-wrap', lineHeight: 1.65 } }, dialog.message || ''))
+      }, h('div', { style: STYLES.dialogText }, dialog.message || ''))
     }
 
     function PromptDialog(props) {
       const { dialog, t, onDone } = props
       const [value, setValue] = useState(dialog.initial || '')
+      const inputRef = useRef(null)
+      useEffect(function () {
+        const el = inputRef.current
+        if (!el) return undefined
+        function ring() {
+          el.select()
+          el.style.outline = '2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))'
+          el.style.outlineOffset = '0px'
+        }
+        function unring() {
+          el.style.outline = ''
+          el.style.outlineOffset = ''
+        }
+        el.addEventListener('focus', ring)
+        el.addEventListener('blur', unring)
+        el.focus()
+        if (el.matches(':focus')) ring()
+        return function () {
+          el.removeEventListener('focus', ring)
+          el.removeEventListener('blur', unring)
+        }
+      }, [])
       return h(Modal, {
         title: dialog.title || t('prompt'),
         onClose: function () { onDone(null) },
         footer: [
-          h(Btn, { key: 'cancel', onClick: function () { onDone(null) } }, t('cancel')),
-          h(Btn, {
+          h(DialogBtn, { key: 'cancel', onClick: function () { onDone(null) } }, t('cancel')),
+          h(DialogBtn, {
             key: 'ok', kind: 'primary', disabled: !value.trim(),
             onClick: function () { onDone(value.trim()) },
           }, dialog.confirmLabel || t('confirm')),
         ],
       },
-      h('div', { style: STYLES.col },
-        h('div', { style: STYLES.label }, dialog.label || ''),
-        h('input', {
-          autoFocus: true, value, style: STYLES.input, placeholder: dialog.placeholder || '',
-          onChange: function (event) { setValue(event.target.value) },
-          onKeyDown: function (event) {
-            if (event.key === 'Enter' && value.trim()) onDone(value.trim())
-            if (event.key === 'Escape') onDone(null)
-          },
-        })))
+      h('input', {
+        ref: inputRef, value, style: STYLES.dialogInput, placeholder: dialog.placeholder || '',
+        'aria-label': dialog.label || dialog.title || '',
+        onChange: function (event) { setValue(event.target.value) },
+        onKeyDown: function (event) {
+          if (event.key === 'Enter' && value.trim()) { event.preventDefault(); onDone(value.trim()) }
+          if (event.key === 'Escape') onDone(null)
+        },
+      }))
     }
 
     function tierLabel(t, tier) {
@@ -954,8 +1103,8 @@ window.__ModuleLoader__.load({
         title: isEdit ? t('editMember') : t('addMember'),
         onClose: function () { onDone(null) },
         footer: [
-          h(Btn, { key: 'cancel', onClick: function () { onDone(null) } }, t('cancel')),
-          h(Btn, { key: 'ok', kind: 'primary', disabled: !isEdit && !def, onClick: submit }, isEdit ? t('save') : t('create')),
+          h(DialogBtn, { key: 'cancel', onClick: function () { onDone(null) } }, t('cancel')),
+          h(DialogBtn, { key: 'ok', kind: 'primary', disabled: !isEdit && !def, onClick: submit }, isEdit ? t('save') : t('create')),
         ],
       },
       h('div', { style: STYLES.col },
@@ -1079,6 +1228,149 @@ window.__ModuleLoader__.load({
         h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('definitionsReadOnly')),
         definitionsBlock
       )
+    }
+
+    function AgentHubSettingsSection(props) {
+      const t = typeof props.t === 'function' ? props.t : function (key) { return key }
+      const T = function (key, params) { return fmt(t(key), params) }
+      const [boot, setBoot] = useState(null)
+      const [loadError, setLoadError] = useState(null)
+      const [loading, setLoading] = useState(true)
+      const [probeResults, setProbeResults] = useState({})
+      const [probeBusyId, setProbeBusyId] = useState(null)
+      const [acpDiscovery, setAcpDiscovery] = useState(null)
+      const [acpDiscoverError, setAcpDiscoverError] = useState(null)
+      const [acpDiscoverBusy, setAcpDiscoverBusy] = useState(false)
+      const [acpImportBusyId, setAcpImportBusyId] = useState(null)
+      const [notice, setNotice] = useState(null)
+      const discoveryAskedRef = useRef(false)
+      const noticeTimerRef = useRef(null)
+
+      function errText(err) {
+        const code = err && err.code ? String(err.code) : ''
+        if (code) {
+          const byCode = t('err_' + code)
+          if (byCode && byCode !== ('err_' + code)) return byCode
+        }
+        return (err && err.message) ? String(err.message) : String(err)
+      }
+      function notify(kind, text) {
+        setNotice({ kind: kind, text: text })
+        clearTimeout(noticeTimerRef.current)
+        noticeTimerRef.current = setTimeout(function () { setNotice(null) }, 5000)
+      }
+
+      const load = useCallback(async function () {
+        setLoading(true)
+        try {
+          const data = await apiCall('GET', '/bootstrap')
+          setBoot(data)
+          setLoadError(null)
+        } catch (err) {
+          setLoadError(err)
+        } finally {
+          setLoading(false)
+        }
+      }, [])
+
+      useEffect(function () { load() }, [load])
+      useEffect(function () {
+        return function () { clearTimeout(noticeTimerRef.current) }
+      }, [])
+
+      const bootLocked = !!(boot && (boot.locked || boot.lock))
+      const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
+      const canDiscover = !!(boot && !bootLocked)
+      const definitions = boot && Array.isArray(boot.definitions) ? boot.definitions : []
+      const integrity = boot && boot.integrity ? boot.integrity : null
+
+      async function probeDefinition(def) {
+        if (probeBusyId) return
+        setProbeBusyId(def.id)
+        try {
+          const res = await apiCall('POST', '/definitions/' + pathId(def.id) + '/probe', { requestId: newId() })
+          setProbeResults(function (prev) { return Object.assign({}, prev, { [def.id]: res }) })
+        } catch (err) {
+          notify('error', errText(err))
+        } finally {
+          setProbeBusyId(null)
+        }
+      }
+
+      async function discoverAcpAgents(force) {
+        if (acpDiscoverBusy) return
+        setAcpDiscoverBusy(true)
+        setAcpDiscoverError(null)
+        try {
+          const body = { requestId: newId() }
+          if (force) body.force = true
+          const res = await apiCall('POST', '/acp-agents/discover', body)
+          setAcpDiscovery(res)
+        } catch (err) {
+          setAcpDiscoverError(err)
+        } finally {
+          setAcpDiscoverBusy(false)
+        }
+      }
+
+      async function importAcpAgent(agent) {
+        if (acpImportBusyId) return
+        setAcpImportBusyId(agent.id)
+        try {
+          await apiCall('POST', '/acp-agents/import', { requestId: newId(), agentId: agent.id })
+          notify('ok', T('acpDiscoveryImported', { name: agent.displayName || agent.id }))
+          setAcpDiscovery(function (prev) {
+            if (!prev || !Array.isArray(prev.agents)) return prev
+            return Object.assign({}, prev, {
+              agents: prev.agents.map(function (item) {
+                return item.id === agent.id ? Object.assign({}, item, { existing: true, canImport: false }) : item
+              }),
+            })
+          })
+          await load()
+        } catch (err) {
+          notify('error', errText(err))
+        } finally {
+          setAcpImportBusyId(null)
+        }
+      }
+
+      useEffect(function () {
+        if (!boot || bootLocked || discoveryAskedRef.current) return
+        discoveryAskedRef.current = true
+        discoverAcpAgents(false)
+      }, [boot, bootLocked])
+
+      return h('div', {
+        'data-testid': 'agent-hub-settings',
+        style: { width: '100%', maxWidth: 760, boxSizing: 'border-box', padding: '4px 2px' },
+      },
+      h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 4 } }, t('settingsTitle')),
+      loadError ? h(Banner, { kind: 'error' }, T('bootError', { message: errText(loadError) })) : null,
+      integrity && integrity.status !== 'ok' && integrity.status !== 'first-load'
+        ? h(Banner, { kind: integrity.paused ? 'error' : 'warn' },
+          t('integrityTitle') + ': ' + integrity.status + (integrity.message ? ' — ' + integrity.message : ''))
+        : null,
+      acpDiscoverError ? h(Banner, { kind: 'warn' }, errText(acpDiscoverError)) : null,
+      notice ? h('div', {
+        role: 'status',
+        style: {
+          fontSize: 12, padding: '8px 10px', borderRadius: COLORS.radius, marginBottom: 8,
+          border: '1px solid ' + (notice.kind === 'error' ? COLORS.error : COLORS.success),
+          color: notice.kind === 'error' ? COLORS.error : COLORS.success,
+        },
+      }, notice.text) : null,
+      loading && !boot ? h('div', { style: { fontSize: 12, color: COLORS.secondary } }, t('loadingMore')) : null,
+      boot ? h(DefinitionsPanel, {
+        t: t, definitions: definitions, probeResults: probeResults,
+        onProbe: probeDefinition, busy: !!probeBusyId || loading, canProbe: canProbe,
+        discovery: acpDiscovery, discoverBusy: acpDiscoverBusy, canDiscover: canDiscover,
+        onDiscover: discoverAcpAgents, importBusyId: acpImportBusyId, onImport: importAcpAgent,
+      }) : null)
+    }
+
+    function AgentHubSettingsIcon() {
+      return h(HubIcon, { size: 16 })
     }
 
     function MembersPanel(props) {
@@ -1374,11 +1666,6 @@ window.__ModuleLoader__.load({
       const [handoffDraft, setHandoffDraft] = useState(null)
       const [loadMoreBusy, setLoadMoreBusy] = useState(false)
       const [loadMorePartial, setLoadMorePartial] = useState(null)
-      const [probeResults, setProbeResults] = useState({})
-      const [probeBusyId, setProbeBusyId] = useState(null)
-      const [acpDiscovery, setAcpDiscovery] = useState(null)
-      const [acpDiscoverBusy, setAcpDiscoverBusy] = useState(false)
-      const [acpImportBusyId, setAcpImportBusyId] = useState(null)
 
       const roomIdRef = useRef(roomId)
       roomIdRef.current = roomId
@@ -1390,7 +1677,6 @@ window.__ModuleLoader__.load({
       const toastTimerRef = useRef(null)
       const messagesRef = useRef(null)
       const lastMessageCountRef = useRef(0)
-      const acpDiscoveryAskedRef = useRef(false)
       const pendingRoomRef = useRef(null)
       const selfDeletedRoomsRef = useRef(new Set())
       const earlierRef = useRef({ roomId: '', anchor: null, cursor: 0 })
@@ -1620,7 +1906,7 @@ window.__ModuleLoader__.load({
 
       useEffect(function () {
         setComposer(''); setMentions([]); setMentionQuery(null)
-        setTaskDirty(false); setTaskText(''); setProbeResults({})
+        setTaskDirty(false); setTaskText('')
         setHandoffTargets(null)
         setLoadMoreBusy(false); setLoadMorePartial(null)
         lastMessageCountRef.current = 0
@@ -1649,14 +1935,6 @@ window.__ModuleLoader__.load({
       // oversized rooms (readonly for data reasons) reject it (410 ROOM_READONLY).
       const staleReadonly = !!(readonly && (readonly.reason === 'deleted' || readonly.reason === 'missing-dir'))
       const canDisconnect = !!(room && !bootLocked && (!readonly || staleReadonly))
-      const canProbe = !!(boot && !bootLocked && !(boot.integrity && boot.integrity.paused))
-      const canDiscover = !!(boot && !bootLocked)
-      useEffect(function () {
-        if (!rightOpen || rightTab !== 'definitions' || !boot || bootLocked) return
-        if (acpDiscoveryAskedRef.current) return
-        acpDiscoveryAskedRef.current = true
-        discoverAcpAgents(false)
-      }, [rightOpen, rightTab, boot, bootLocked])
 
       // auto-scroll message list when near bottom or room changed
       useEffect(function () {
@@ -1687,7 +1965,7 @@ window.__ModuleLoader__.load({
         const inWs = rooms.filter(function (r) { return r.workspaceId === id })
         setRoomId(inWs.length > 0 ? inWs[0].id : '')
         setView(null); setViewError(null); setPollError(false)
-        setHandoffTargets(null); setProbeResults({}); setTargets([])
+        setHandoffTargets(null); setTargets([])
       }
       function openRoom(id) {
         if (id === roomId) return
@@ -1707,7 +1985,7 @@ window.__ModuleLoader__.load({
       }
       async function renameRoomAction() {
         if (!room) return
-        const title = await ask({ type: 'prompt', title: t('renameRoom'), label: t('roomTitle'), initial: room.title || '', placeholder: t('roomTitlePlaceholder'), confirmLabel: t('save') })
+        const title = await ask({ type: 'prompt', title: t('renameRoom'), label: t('roomTitle'), initial: room.title || '', placeholder: t('roomTitlePlaceholder'), confirmLabel: t('rename') })
         if (!title) return
         try { await apiCall('PATCH', '/rooms/' + pathId(roomId), { title: title }); kick(); refreshBoot() } catch (err) { notifyError(err) }
       }
@@ -2032,41 +2310,6 @@ window.__ModuleLoader__.load({
           } else notifyError(err)
         } finally { setBusy(false) }
       }
-      async function probeDefinition(def) {
-        if (probeBusyId) return
-        setProbeBusyId(def.id)
-        try {
-          const res = await apiCall('POST', '/definitions/' + pathId(def.id) + '/probe', { requestId: newId() })
-          setProbeResults(function (prev) { return Object.assign({}, prev, { [def.id]: res }) })
-        } catch (err) { notifyError(err) } finally { setProbeBusyId(null) }
-      }
-      async function discoverAcpAgents(force) {
-        if (acpDiscoverBusy) return
-        setAcpDiscoverBusy(true)
-        try {
-          const body = { requestId: newId() }
-          if (force) body.force = true
-          const res = await apiCall('POST', '/acp-agents/discover', body)
-          setAcpDiscovery(res)
-        } catch (err) { notifyError(err) } finally { setAcpDiscoverBusy(false) }
-      }
-      async function importAcpAgent(agent) {
-        if (acpImportBusyId) return
-        setAcpImportBusyId(agent.id)
-        try {
-          await apiCall('POST', '/acp-agents/import', { requestId: newId(), agentId: agent.id })
-          notify('ok', fmt(t('acpDiscoveryImported'), { name: agent.displayName || agent.id }))
-          setAcpDiscovery(function (prev) {
-            if (!prev || !Array.isArray(prev.agents)) return prev
-            return Object.assign({}, prev, {
-              agents: prev.agents.map(function (item) {
-                return item.id === agent.id ? Object.assign({}, item, { existing: true, canImport: false }) : item
-              }),
-            })
-          })
-          refreshBoot()
-        } catch (err) { notifyError(err) } finally { setAcpImportBusyId(null) }
-      }
       async function sendHandoff(values, errorKind) {
         if (errorKind) {
           if (errorKind === 'title') notify('error', t('handoffTitleRequired'))
@@ -2289,9 +2532,7 @@ window.__ModuleLoader__.load({
         h(Btn, { kind: 'primary', disabled: busy || !workspaceOk || bootLocked, onClick: createRoomAction, 'data-testid': 'new-room' }, t('newRoom')),
           room ? h('div', { style: { ...STYLES.row, marginLeft: 6 } },
           h('span', { style: { fontWeight: 600, fontSize: 14, maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: room.title }, room.title),
-          h(Chip, null, T('memberCount', { count: members.length })),
-          h(Btn, { kind: 'ghost', disabled: busy || !canWrite, onClick: renameRoomAction }, t('rename')),
-          h(Btn, { kind: 'ghost', disabled: busy || !canManageRoom, onClick: deleteRoomAction }, t('delete'))) : null,
+          h(Chip, null, T('memberCount', { count: members.length }))) : null,
         room ? h('div', { style: STYLES.row },
           h(Btn, {
             kind: room.settings && room.settings.executionMode === 'parallel' ? 'primary' : 'default',
@@ -2312,7 +2553,12 @@ window.__ModuleLoader__.load({
             }),
             members.length > 6 ? h('span', { style: { fontSize: 11, color: COLORS.secondary } }, '+' + (members.length - 6)) : null),
           runningTurns.length > 0 ? h(Btn, { kind: 'danger', disabled: busy || !canWrite, onClick: function () { doStop() }, 'data-testid': 'stop-all' }, t('stopAll')) : null) : null,
-        h(Btn, { kind: 'ghost', onClick: function () { setRightOpen(function (v) { return !v }) } }, rightOpen ? t('panelToggle') : t('panelToggleOpen')))
+        h(IconBtn, {
+          title: rightOpen ? t('panelToggle') : t('panelToggleOpen'),
+          'aria-label': rightOpen ? t('panelToggle') : t('panelToggleOpen'),
+          'data-testid': 'panel-toggle',
+          onClick: function () { setRightOpen(function (v) { return !v }) },
+        }, h(PanelIcon, { open: rightOpen })))
 
       const leftPanel = h('div', { style: STYLES.left },
         h('div', { style: { padding: '10px 10px 4px', fontSize: 12, color: COLORS.secondary } }, t('rooms')),
@@ -2321,10 +2567,20 @@ window.__ModuleLoader__.load({
           workspaceRooms.map(function (r) {
             const active = r.id === roomId
             const stale = r.stale || (r.readonly && r.readonly.reason)
-            return h('button', {
-              key: r.id, type: 'button',
+            return h('div', {
+              key: r.id,
+              style: Object.assign({}, STYLES.roomItem, active ? STYLES.roomItemActive : {}, {
+                cursor: 'default', padding: '6px 6px 6px 10px',
+              }),
+            },
+            h('button', {
+              type: 'button',
               'data-testid': 'room-' + r.id,
-              style: Object.assign({}, STYLES.roomItem, active ? STYLES.roomItemActive : {}),
+              style: {
+                display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0,
+                border: 'none', background: 'transparent', color: 'inherit', cursor: 'pointer',
+                textAlign: 'left', padding: 0, font: 'inherit', fontSize: 13,
+              },
               onClick: function () { openRoom(r.id) },
               title: r.title,
             },
@@ -2335,7 +2591,19 @@ window.__ModuleLoader__.load({
               },
             }),
             h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, r.title),
-            h('span', { style: { fontSize: 10, color: COLORS.tertiary, flexShrink: 0 } }, fmtTime(r.updatedAt)))
+            h('span', { style: { fontSize: 10, color: COLORS.tertiary, flexShrink: 0 } }, fmtTime(r.updatedAt))),
+            active && room ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 2, flexShrink: 0 } },
+              h(IconBtn, {
+                title: t('renameRoom'), 'aria-label': t('renameRoom'),
+                style: STYLES.iconButtonSmall, disabled: busy || !canWrite,
+                onClick: renameRoomAction,
+              }, h(PencilIcon)),
+              h(IconBtn, {
+                title: t('deleteRoom'), 'aria-label': t('deleteRoom'),
+                style: STYLES.iconButtonSmall, disabled: busy || !canManageRoom,
+                onClick: deleteRoomAction,
+              }, h(TrashIcon))
+            ) : null)
           }),
           staleForWorkspace.length > 0
             ? h('div', { style: { marginTop: 8, fontSize: 11, color: COLORS.secondary } }, t('staleRooms'))
@@ -2600,7 +2868,6 @@ window.__ModuleLoader__.load({
       const tabs = [
         ['members', t('tabsMembers')],
         ['settings', t('tabsSettings')],
-        ['definitions', t('tabsDefinitions')],
         ['handoff', t('tabsHandoff')],
       ]
       let rightBody = null
@@ -2611,13 +2878,6 @@ window.__ModuleLoader__.load({
         })
       } else if (rightTab === 'settings') {
         rightBody = room ? h(SettingsPanel, { t: t, view: view, canWrite: canWrite, busy: busy, onSave: saveSettings }) : null
-      } else if (rightTab === 'definitions') {
-        rightBody = h(DefinitionsPanel, {
-          t: t, definitions: definitions, probeResults: probeResults,
-          onProbe: probeDefinition, busy: busy || !!probeBusyId, canProbe: canProbe,
-          discovery: acpDiscovery, discoverBusy: acpDiscoverBusy, canDiscover: canDiscover,
-          onDiscover: discoverAcpAgents, importBusyId: acpImportBusyId, onImport: importAcpAgent,
-        })
       } else if (rightTab === 'handoff') {
         rightBody = room ? h(HandoffPanel, {
           t: t, T: T, roomId: roomId, targetsData: handoffTargets, canWrite: canWrite, busy: busy,
@@ -2653,16 +2913,22 @@ window.__ModuleLoader__.load({
     }
 
     function HubIcon(props) {
-      const size = props && props.size ? props.size : 18
+      const size = props && props.size ? props.size : 16
+      const stroke = {
+        stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round', strokeLinejoin: 'round',
+        vectorEffect: 'non-scaling-stroke',
+      }
       return h('svg', {
-        width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
-        stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round',
-        'aria-hidden': true,
+        width: size, height: size, viewBox: '0 0 16 16', fill: 'none',
+        'aria-hidden': true, focusable: 'false',
       },
-      h('circle', { cx: 8.5, cy: 9, r: 2.8 }),
-      h('circle', { cx: 15.5, cy: 9, r: 2.8 }),
-      h('path', { d: 'M3.5 18.5c.5-2.6 2.5-4.2 5-4.2s4.5 1.6 5 4.2' }),
-      h('path', { d: 'M14 14.6c2.5-.3 4.6 1.2 5.2 3.9' }))
+      h('rect', Object.assign({ x: 2.6, y: 3.35, width: 7.6, height: 5.4, rx: 1.8 }, stroke)),
+      h('path', Object.assign({ d: 'M6.4 3.35V1.85' }, stroke)),
+      h('circle', { cx: 5.05, cy: 6.05, r: 0.65, fill: 'currentColor' }),
+      h('circle', { cx: 7.75, cy: 6.05, r: 0.65, fill: 'currentColor' }),
+      h('path', Object.assign({ d: 'M2.15 13.85C2.15 11.45 4 10.45 6.4 10.45C8.8 10.45 10.65 11.45 10.65 13.85' }, stroke)),
+      h('path', Object.assign({ d: 'M11.95 4.45H12.15C12.9 4.45 13.4 4.95 13.4 5.7V7.5C13.4 8.25 12.9 8.75 12.15 8.75H11.95' }, stroke)),
+      h('path', Object.assign({ d: 'M11.9 10.95C13.05 11.3 13.8 12.2 13.85 13.85' }, stroke)))
     }
 
     return {
@@ -2672,6 +2938,24 @@ window.__ModuleLoader__.load({
           return ctx.locale.register(NS, MESSAGES)
         }, 'agent-hub: locale dictionaries')
         const t = ctx.locale.bind(NS)
+
+        ctx.slots.inject('settings.section', function () {
+          return ctx.slots.register({
+            name: 'settings.section',
+            id: 'agent-hub',
+            order: 60,
+            label: function () { return t('settingsSection') },
+            locale: NS,
+            inject: function () { return { t: t } },
+          }, AgentHubSettingsSection)
+        })
+
+        ctx.slots.inject('settings.section.icon', function () {
+          return ctx.slots.register({
+            name: 'settings.section.icon',
+            id: 'agent-hub',
+          }, AgentHubSettingsIcon)
+        })
 
         ctx.slots.inject('sidebar.panellist', function () {
           return ctx.slots.register({

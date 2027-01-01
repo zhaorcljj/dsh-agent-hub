@@ -72,30 +72,30 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 | 插件页状态 | `dsh-plugin-agent-hub` 已启用 | 检查 profile 依赖、DSH 启动日志与插件错误提示 |
 | 侧栏入口 | 侧栏出现一级「Agent Hub」入口，点击打开主区独立面板 | 确认使用的是支持 Linux/Windows 的宿主、插件已加载 |
 | 接口 | 已登录 owner 请求 `GET /agent-hub/api/bootstrap` 返回 200，`locked: false`；返回含 `dataDir`、`rooms`、`staleRooms`、`workspaces`、`startupWarnings`，以及 `definitions`、`integrity` | 401 为网关未认证（需 owner 登录）；`locked: true` 为同一数据目录已有实例（bootstrap 仍返回 200 并带 `lock` 占锁信息，写路由返回 409 `LOCKED`）；非 Linux/Windows 返回 501 `UNSUPPORTED_PLATFORM` |
-| 空态 | 无工作区时提示先创建工作区；有工作区无房间时提示「新建群聊」 | — |
+| 空态 | 无工作区时提示先创建工作区；有工作区无房间时提示「新建房间」 | — |
 
 > 注意：HTTP 路由只接受 DSH owner 调用（依赖 DSH Web 网关的 auth 与 Origin 防护）；未认证请求在进入插件前由网关返回 401 纯文本 `unauthorized`。
 
-**界面检查点（C-1）**：启用并刷新后，侧栏应出现一级「Agent Hub」入口；点击后主区打开独立面板。没有工作区时应显示先创建工作区的提示；已有工作区但没有房间时显示「新建群聊」引导。
+**界面检查点（C-1）**：启用并刷新后，侧栏应出现一级「Agent Hub」图标入口；点击后主区打开独立面板。没有工作区时应显示先创建工作区的提示；已有工作区但没有房间时显示「新建房间」引导。
 
 ## 四、首次使用流程（启用后）
 
 ```
-[选择工作区] → [新建群聊] → [添加成员] → [首次 ACP/acp-full/parallel 风险确认]
+[选择工作区] → [新建房间] → [添加成员] → [首次 ACP/acp-full/parallel 风险确认]
       → [发送消息讨论 / @成员] → [执行（选目标与模式；「发送」=讨论（固定串行），「执行」=按设置模式运行）]
       → [审批（如需）] → [移交到会话] → [目标会话收到一条 user 消息]
 ```
 
 1. 在 DSH 中创建或选择一个工作区（DSH 称 Workspace）。
 2. 侧栏点「Agent Hub」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
-3. 点「新建群聊」为工作区创建房间；一个工作区可建多个房间。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在「定义」页扫描本机 ACP Agent 并显式导入为新定义）。添加后首次发言才启动成员。
+3. 点「新建房间」为工作区创建房间；一个工作区可建多个房间。选中房间后可在房间行右侧重命名或删除。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在 DSH 设置 → Agent Hub 中扫描本机 ACP Agent 并显式导入为新定义）。添加后首次发言才启动成员。
 5. **首次启用某个 ACP 定义、ACP 成员权限档新增即为 `full` 或首次切到 `full`、首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`（ACP 与 acp-full 均按 definitionId 独立确认；添加 full ACP 成员同样需 `acp-full` 确认），通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], acpFull: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
 6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。**「发送」发送的是讨论消息（固定串行，不开启并行 worktree 执行）；「执行」才按房间的串行/并行设置运行任务轮次。**
 7. 需要成员动手时点「执行」并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。
 8. 讨论出结论后进入「移交」：选择/填写标题与正文（v1 不自动生成结论草稿）→ 选择目标（同一工作区未归档会话或新建）→ 确认目标会话的实际 agent preset（与展示值一致，否则 409 `PRESET_CONFIRM_REQUIRED`）→「发起移交」→ **只向目标会话追加一条 user 消息**（消息 source kind 优先 `agent-hub-handoff`，不可用时回退 `user` 并加标记），**不自动分派/接力/team 执行**。已归档目标需先在 DSH 取消归档。
 
-**界面检查点（D-1）**：进入群聊房间后，主区应能看到成员卡、消息流，以及「执行」与「移交」入口；首次启用某个 ACP 定义、切到 `full` 或 `parallel` 前，界面应出现对应风险确认。
+**界面检查点（D-1）**：进入房间后，主区应能看到成员卡、消息流，以及「执行」与「移交」入口；首次启用某个 ACP 定义、切到 `full` 或 `parallel` 前，界面应出现对应风险确认。
 
 ## 五、升级与回滚
 

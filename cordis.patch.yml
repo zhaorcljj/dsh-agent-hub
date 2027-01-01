@@ -6,14 +6,15 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: agent-hub-member
-        name: 群聊成员
-        description: Agent Hub 群聊成员专用预设（成员 preset）
+        name: 房间成员
+        description: Agent Hub 房间成员专用预设（成员用）
         order: 50
+        availability: hidden
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: 你是某个工程群聊里的一名成员：先读相关文件再给判断，说人话、说短句，不要写报告。
+              prefix: 你是某个工程房间里的一名成员：先读相关文件再给判断，说人话、说短句，不要写报告。
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:

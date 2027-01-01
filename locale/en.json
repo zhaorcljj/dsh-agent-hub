@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Agent Hub",
-    "description": "Workspace-level group chat for multiple agents: discuss and run DSH and external ACP members in a room, with per-member permission tiers, serial or parallel execution, and session handoff."
+    "description": "Workspace-level multi-agent collaboration: discuss and run DSH and external ACP members in rooms, with per-member permission tiers, serial or parallel execution, session handoff, and automatic ACP agent discovery."
   },
   "panel": "Agent Hub",
   "workspace": "Workspace",
@@ -233,6 +233,8 @@
   "tabsSettings": "Settings",
   "tabsDefinitions": "Definitions",
   "tabsHandoff": "Handoff",
+  "settingsSection": "Agent Hub",
+  "settingsTitle": "Member definitions and ACP agents",
   "panelToggle": "Hide side panel",
   "panelToggleOpen": "Show side panel",
   "memberCount": "{count} members",
