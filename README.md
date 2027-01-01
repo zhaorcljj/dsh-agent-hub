@@ -2,7 +2,7 @@
 
 > 支持范围：v1 支持 **Linux 与 Windows** 宿主；Linux + DSH Web/Desktop 已有验证记录，Windows 支持已实现并在 Win10 22H2 + DSH Desktop 0.4.1-alpha.1 实机验证主要功能通过（DSH/ACP 成员执行、取消、重试折叠、热更新、F5 刷新持久化；完整退出重启 Desktop、语言切换与空态未覆盖）；macOS 不支持。非 Linux/Windows 宿主不注册业务路由，只保留最小 `bootstrap` 路由返回 HTTP 501 `UNSUPPORTED_PLATFORM`。
 
-DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**房间承载的多 Agent 协作：同一工作区可以有多个房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 Kimi Code / Qoder CN）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「Agent Hub」图标 + 主区独立面板；定义管理位于 DSH 设置中的「Agent Hub」分区。
+DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区（项目，即 DSH 中的 Workspace）级**房间承载的多 Agent 协作：同一工作区可以有多个房间，房间不隶属会话；成员（DSH 内置 agent 或外部 ACP CLI agent，如 MiniMax Code / ZCode / Qoder / TRAE CLI / Doubao CLI）在工作区目录里讨论并执行；支持每个成员独立的权限三档、serial/parallel 执行、按工作区/房间隔离的人格与记忆；讨论结论 handoff 到已有/新建会话（仅限同一工作区、未归档、非 subagent/side 的会话），**只向目标会话追加一条 user 消息，不自动分派/接力/team 执行**。入口为侧栏一级「Agent Hub」图标 + 主区独立面板；定义管理位于 DSH 设置中的「Agent Hub」分区。
 
 ## 文档索引
 
@@ -20,7 +20,7 @@ DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区
 v1 交付房间视图；成员定义/权限/调度隔离/handoff/人格记忆按可复用模块组织，不承诺独立于房间的对外 API 或独立视图。
 
 - 工作区级房间：一个工作区可以有多个房间，房间不隶属任何会话
-- 成员：DSH 内置成员 + 外部 ACP 成员（Kimi Code、Qoder CN），支持同类型多实例；成员模型可选（视 DSH 内置成员或 ACP agent 自身能力）
+- 成员：DSH 内置成员 + 外部 ACP 成员（MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI、Kimi Code 等），支持同类型多实例；成员模型可选（视 DSH 内置成员或 ACP agent 自身能力）
 - 每个成员独立的权限档：「跟随」/「询问」/「完全」（对应 `follow` / `ask` / `full`，与客户端 UI 标签一致；具体行为因成员类型而异，见「安全须知」）
 - 执行模式：serial（默认，工作区级锁）/ parallel（每个执行成员独立 worktree；worktree 名与分支名统一为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；队列中的轮次显示等待原因（`waitingOn`）与位置（`position`），可取消排队
 - 结论 handoff 到已有/新建会话（目标仅限同一工作区、未归档、非 subagent/side 的会话）：只向目标会话追加一条 user 消息，不自动分派/接力/team 执行
@@ -61,7 +61,7 @@ v1 交付房间视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 > 完整分步、验证点与界面检查点见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
 
-**前置**：Linux 或 Windows（win32）；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <=0.4.1-alpha.1`；外部成员（可选）Kimi Code CLI ≥ 2.10.1（`kimi acp`）、Qoder CN CLI ≥ 1.2.0（`qodercn --acp`）已安装在 `PATH` 并登录（`kimi login` / `qoderclicn login`）。
+**前置**：Linux 或 Windows（win32）；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <=0.4.1-alpha.1`；外部成员（可选）按需安装对应 CLI/适配器到 `PATH`（POSIX 上同时支持登录 shell 的 PATH）并完成登录（ACP 目录、命令与登录方式见下文「ACP Agent 自动发现与导入」）。
 
 1. 在目标 profile 上安装（未发布前用本地路径）：
    ```bash
@@ -129,7 +129,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 ## 成员定义（definitions.json）
 
-成员定义保存在 `<dataDir>/definitions.json`（默认 `$DSH_HOME/data/agent-hub/definitions.json`；随 `Config.dataDir`；首次启动写入内置定义）。DSH 设置 → Agent Hub（成员定义与 ACP Agent）中可查看定义、探测可用性，并自动/手动扫描本机 ACP Agent，把通过真实 ACP `initialize` 握手验证的 Agent **显式导入**为新定义；导入只追加定义、不覆盖已有 id。定义的编辑/删除仍需管理员手工修改 `definitions.json` 后**重启 DSH 生效**；v1 不提供通用 definitions 编辑/删除 API 或显式确认 API。
+成员定义保存在 `<dataDir>/definitions.json`（默认 `$DSH_HOME/data/agent-hub/definitions.json`；随 `Config.dataDir`；首次启动写入 3 个 DSH 内置成员定义，不预设外部 ACP 定义）。DSH 设置 → Agent Hub（成员定义与 ACP Agent）中可查看定义、探测可用性，并自动/手动扫描本机 ACP Agent，把通过真实 ACP `initialize` 握手验证的 Agent **显式导入**为新定义；也可通过「新增自定义 ACP」填写命令/参数，经真实握手验证后**新增**一条定义（只追加、不覆盖已有 id，保存解析后的绝对命令路径）。定义的编辑/删除仍需管理员手工修改 `definitions.json` 后**重启 DSH 生效**；v1 不提供 definitions 编辑/删除 API、显式确认 API 或自定义定义的 `env` 字段录入（`env` 仍需手工编辑文件）。
 
 字段：`id`、`type`（`dsh` / `acp`）、`displayName`、`description`、`role`、`persona`、`dsh.agentPreset`（v1 固定 `agent-hub-member`，不可配；实现通过 resolve/mount 挂载）、`acp.command`、`acp.args`、`acp.env`、`acp.authHint`、`acp.permissionArgs.full`、`models`、`supportedTiers`、`defaultTier`、`memoryTemplate`、`createdAt`、`updatedAt`（系统维护）。
 
@@ -137,16 +137,15 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 ```json
 {
-  "id": "qoder-cn",
+  "id": "minimax-code",
   "type": "acp",
-  "displayName": "Qoder CN",
+  "displayName": "MiniMax Code",
   "acp": {
-    "command": "qodercn",
-    "args": ["--acp"],
-    "authHint": "请先在终端登录（qoderclicn login）",
-    "permissionArgs": { "full": ["--dangerously-skip-permissions"] }
+    "command": "mcode",
+    "args": ["acp"],
+    "authHint": "请先在终端登录（mcode login）"
   },
-  "models": [{ "id": "qwen3-coder-plus", "args": ["--model", "qwen3-coder-plus"] }],
+  "models": [],
   "supportedTiers": ["follow", "ask", "full"],
   "defaultTier": "follow"
 }
@@ -154,9 +153,12 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 ### ACP Agent 自动发现与导入
 
-- 扫描内置的已知 ACP Agent 目录（Kimi Code、Qoder CN、OpenCode、Cursor Agent、GitHub Copilot CLI、Gemini CLI、Cline、Goose、Qwen Code、Factory Droid、Devin、Grok Build、Antigravity、Kiro CLI、Auggie、Kilo、Mistral Vibe、Junie、CodeBuddy、Hermes、Doubao CLI），按 `PATH` 解析可执行文件（Windows 按 `PATHEXT` 解析 `.exe`/`.cmd` 等），并对每个候选执行一次真实 ACP `initialize` 握手（不发起 `session/new`，不验证登录态）；仅握手成功的 Agent 会列出。
+- 扫描内置的已知 ACP Agent 目录（27 个：Kimi Code、Qoder、Qoder CN、MiniMax Code、ZCode、TRAE CLI、GLM (Z.ai)、iFlow CLI、OpenCode、Cursor Agent、GitHub Copilot CLI、Gemini CLI、Cline、Goose、Qwen Code、Factory Droid、Devin、Grok Build、Antigravity、Kiro CLI、Auggie、Kilo、Mistral Vibe、Junie、CodeBuddy、Hermes、Doubao CLI），按 `PATH` 解析可执行文件（Windows 按 `PATHEXT` 解析 `.exe`/`.cmd` 等），并对每个候选执行一次真实 ACP `initialize` 握手（不发起 `session/new`，不验证登录态）；仅握手成功的 Agent 会列出。POSIX 上查找时会把当前用户登录 shell 的 PATH 与进程 PATH 合并（1.5 秒超时，失败回退进程 PATH；显式注入 env 的嵌入/测试调用不受影响），因此只在 shell 启动脚本里配置的 CLI 也能被找到。
+- 国内常见入口：Qoder 国际版 `qoder --acp`（`qoder login`）、Qoder CN `qodercn --acp`（`qoderclicn login`）、MiniMax Code `mcode acp`（`mcode login`；国际账号可用 `mcode login --region global`）、TRAE CLI `traecli acp serve`（`traecli login`）、Doubao CLI `doubao acp serve`（`doubao login`）、Kimi Code `kimi acp`（`kimi login`）、CodeBuddy `codebuddy --acp`（按 CLI 登录环境连接国内/国际服务）、iFlow CLI `iflow --experimental-acp`（首次运行按提示登录）。ZCode 使用社区 stdio 适配器 `zcode-acp-server`（需先登录 ZCode），GLM 使用社区 stdio 适配器 `glm-acp-agent`（需按适配器文档配置 Z.AI 凭据）。扫描不会通过 npx 自动下载任何包；上述 CLI/适配器需自行安装并放入 `PATH` 或登录 shell PATH。
+- 首次启动的默认成员定义仅为 3 个 DSH 内置成员（技术架构师、实现工程师、评审与验收）；Kimi Code、Qoder CN 等外部 ACP agent 需扫描后显式导入。
 - DSH 设置 → Agent Hub 首次打开自动扫描一次，可点「重新扫描」绕过结果缓存；只有在 `definitions` 完整性未暂停且定义 id 尚不存在时才可导入。导入会把该 Agent（候选命令与参数）追加为一条 `acp` 定义，原子更新 `definitions.json` 与 `definitions.sha256`，并刷新定义列表。
-- API：`POST /agent-hub/api/acp-agents/discover`（body 可选 `force: true`）返回 `{ scannedAt, agents: [{ id, displayName, command, resolvedPath, protocolVersion, version?, authHint?, existing, canImport, ... }] }`；`POST /agent-hub/api/acp-agents/import`（body `{ agentId }`）重新验证后导入，返回 `{ definition, integrity }`。已有 id 返回 400，未安装或握手失败返回 404，完整性暂停返回 409 `DEFINITIONS_UNCONFIRMED`，锁冲突返回 409 `LOCKED`。
+- 「新增自定义 ACP」入口位于设置 → Agent Hub → 成员定义区。填写显示名、标识、命令、参数（每行一个，可选登录提示/描述）后提交；服务端用登录 shell PATH 解析命令并执行一次真实 `initialize` 握手，成功才写入定义（保存解析后的绝对路径，避免之后运行时依赖同一 PATH），失败返回错误且不落盘。通过登录 shell PATH 找到的其它 ACP 定义在导入时同样保存解析后的绝对路径。
+- API：`POST /agent-hub/api/acp-agents/discover`（body 可选 `force: true`）返回 `{ scannedAt, agents: [{ id, displayName, command, resolvedPath, protocolVersion, version?, authHint?, existing, canImport, ... }] }`；`POST /agent-hub/api/acp-agents/import`（body `{ agentId }`）重新验证后导入，返回 `{ definition, integrity }`。已有 id 返回 400，未安装或握手失败返回 404，完整性暂停返回 409 `DEFINITIONS_UNCONFIRMED`，锁冲突返回 409 `LOCKED`。`POST /agent-hub/api/definitions`（body `{ id, displayName, description?, acp: { command, args?, authHint? } }`）用于新增自定义 ACP 定义；命令/参数非法返回 400 `VALIDATION_ERROR`，命令找不到返回 400 `ACP_COMMAND_NOT_FOUND`，握手失败返回 400 `ACP_HANDSHAKE_FAILED`，重复 id 返回 400，完整性暂停返回 409 `DEFINITIONS_UNCONFIRMED`。
 
 ### definitions SHA-256 基线（`dataDir/definitions.sha256`）
 
@@ -281,7 +283,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 | HTTP | 错误码 / 类型 | 场景 |
 | --- | --- | --- |
 | 401 | 网关未认证 | 无/无效 cookie，由 DSH Web 网关在进入插件前返回纯文本 `unauthorized`（非插件 JSON） |
-| 400 | `VALIDATION_ERROR`；`RISK_CONFIRMATION_INVALID`；`PROBE_UNSUPPORTED` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如 `kind` 非法、`kind` 为 `acp`/`acp-full` 时缺少或非法 `definitionId`、非 `acp` 定义、非法状态）；对缺少 `acp.command` 的定义发起 probe |
+| 400 | `VALIDATION_ERROR`；`RISK_CONFIRMATION_INVALID`；`PROBE_UNSUPPORTED`；`ACP_COMMAND_NOT_FOUND`；`ACP_HANDSHAKE_FAILED` | 请求 schema/未知字段/长度/limit/integer 校验失败；风险确认请求非法（如 `kind` 非法、`kind` 为 `acp`/`acp-full` 时缺少或非法 `definitionId`、非 `acp` 定义、非法状态）；对缺少 `acp.command` 的定义发起 probe；新增自定义 ACP 时命令不存在/不可执行或真实 ACP 握手失败 |
 | 403 | 归属 / owner 校验失败 | 非 owner 调用、`roomId` 不属于 `workspaceId`、`memberId` 不属于房间、`workspaceId` 不存在等（fail-closed） |
 | 404 | 不存在 | 房间/成员/轮次/审批/handoff 目标、agent preset 等资源不存在 |
 | 405 | `METHOD_NOT_ALLOWED` | 路径存在但 HTTP 方法不允许 |
@@ -319,7 +321,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 - 不保存外部 agent 凭据，也不做登录流程；只提示先登录。日志位于 dataDir 的 `logs/` 下并脱敏，但不保证覆盖全部敏感信息；日志、数据路径与凭据分离管理，请勿把凭据写入定义或日志。定义中的 `acp.env` 会明文保存在本地文件，请勿写入不必要凭据。
 - **handoff**：目标仅限同一工作区、未归档、非 subagent/side 的会话；只向目标会话追加一条 user 消息，**不自动分派/接力/team 执行**；已归档目标需先在 DSH 取消归档（不自动取消归档）；v1 不自动生成结论草稿（UI 为「移交」页签/「发起移交」）；不提供独立 team 目标。
 - **handoff 的未知 agent preset**：移交前会核对目标会话的实际 agent preset；若无法确定，移交中止并提示「无法确定目标会话的 agent preset，移交已中止」，不提供未知 preset 的选择/确认/回退流程（待后续版本裁决）。
-- **definitions**：v1 不提供 definitions 写 API/确认 API；文档式管理，停机编辑后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe 与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复回原内容/基线后重新读取即恢复，保持新内容需重启确认；基线缺失（非首次启动）或损坏 fail-closed（修复回原内容/恢复基线即恢复；保持新内容不自动确认，不自动写基线）。
+- **definitions**：v1 只提供新增 ACP 定义接口（`POST /agent-hub/api/definitions`，必须通过真实握手且不覆盖已有 id）；不提供编辑/删除/显式确认 API，编辑/删除仍需停机手工编辑 `definitions.json` 后重启生效并更新 `definitions.sha256` 基线（重启即确认）；运行中变化/损坏会告警并暂停自动/手动 probe、新增定义、导入与 ACP spawn（`DEFINITIONS_UNCONFIRMED` 409），修复回原内容/基线后重新读取即恢复，保持新内容需重启确认并更新基线；基线缺失（非首次启动）或损坏 fail-closed（修复回原内容/恢复基线即恢复；保持新内容不自动确认，不自动写基线）。
 - **queued**：轮次可排队，UI 显示等待原因与位置，可取消排队；`stop` 对 queued 生效。
 - **stale / missing-dir / deleted**：房间只读（写路由 410）；`missing-dir` 目录恢复后经重检解除只读（同一 `workspaceId`，不是重绑）；`deleted` 房间通过「失效工作区」入口可达；v1 不支持重新绑定/重建（v1.1）。
 - **生命周期已知限制**：禁用/卸载/宿主关闭走 `runtime.close()`，会取消 running 轮次并等待退出（每个轮次上限 15 秒，固定上限 15000ms，非 Config 字段，超时告警后继续释放），pending 审批置 `cancelled` 并尽力落盘为 `cancelled`（只读/锁定/工作区不可用等不可写房间仅内存取消，遗留 pending 下次启动置 `expired`）；关闭时显式 exit 当前挂载的 DSH 成员 worktree（`exit` 只退出工作目录，不删除 worktree 目录/分支；exit 失败或遗留的 worktree 下次启动置 `left` 并告警）；`kill -9` 后启动只做对账告警、**不 kill 遗留 ACP 进程**（Linux 最小对账基于 `/proc`，Windows 基于 Win32 进程树）。详见 [docs/lifecycle.md](docs/lifecycle.md)。

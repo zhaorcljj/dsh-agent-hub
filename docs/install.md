@@ -14,7 +14,7 @@
 | Node.js | `^24.22.3 || >=26.13.1`（与 DSH 宿主 engines 一致） | `node -v` |
 | DeepSeek Harness | `>=0.3.0-rc.4 <=0.4.1-alpha.1`（由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示） | `dsh --version` |
 | DSH profile | 已初始化目标 profile（Web 默认 `web`；Desktop 为 `desktop`） | `ls "$DSH_HOME/profiles"`（未设 `DSH_HOME` 时看 `~/.dsh/profiles`） |
-| 外部 CLI（可选） | 使用外部成员时：Kimi Code CLI >= 2.10.1（`kimi acp`）、Qoder CN CLI >= 1.2.0（`qodercn --acp`）；需在 `PATH` 中并已登录 | `which kimi`、`which qodercn`；终端执行 `kimi login` / `qoderclicn login` |
+| 外部 CLI（可选） | 使用外部成员时：按需安装对应 CLI/适配器（如 Kimi Code、Qoder、Qoder CN、MiniMax Code、TRAE CLI、Doubao CLI、ZCode、GLM、iFlow CLI 等）到 `PATH` 或登录 shell 的 PATH 中并已登录；命令与登录方式见 README「ACP Agent 自动发现与导入」 | `which <command>`（如 `which mcode`、`which qodercn`）；并按 README 对应登录命令完成登录 |
 | 数据目录 | 可写：默认 `$DSH_HOME/data/agent-hub`，或你配置的 `Config.dataDir` | 启动后 `bootstrap` 返回的 `dataDir` |
 
 ## 二、安装方式
@@ -89,7 +89,7 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 1. 在 DSH 中创建或选择一个工作区（DSH 称 Workspace）。
 2. 侧栏点「Agent Hub」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
 3. 点「新建房间」为工作区创建房间；一个工作区可建多个房间。选中房间后可在房间行右侧重命名或删除。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在 DSH 设置 → Agent Hub 中扫描本机 ACP Agent 并显式导入为新定义）。添加后首次发言才启动成员。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在 DSH 设置 → Agent Hub 中扫描本机 ACP Agent 并显式导入为新定义，也可在「新增自定义 ACP」中填写命令/参数并经真实握手验证后新增；POSIX 上命令按登录 shell PATH 解析并保存绝对路径）。添加后首次发言才启动成员。
 5. **首次启用某个 ACP 定义、ACP 成员权限档新增即为 `full` 或首次切到 `full`、首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`（ACP 与 acp-full 均按 definitionId 独立确认；添加 full ACP 成员同样需 `acp-full` 确认），通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], acpFull: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
 6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。**「发送」发送的是讨论消息（固定串行，不开启并行 worktree 执行）；「执行」才按房间的串行/并行设置运行任务轮次。**
 7. 需要成员动手时点「执行」并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。

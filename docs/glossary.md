@@ -8,9 +8,9 @@
 | --- | --- | --- |
 | 工作区 | Workspace | DSH 的工作区（项目）；房间的归属范围与成员执行时的 cwd。插件的房间通过 `workspaceId` 绑定到 DSH 工作区注册表（`$DSH_HOME/storages/workspace.json`）。 |
 | 房间 | Room | 工作区下的一个协作房间，不隶属任何会话；同名工作区下可有多个房间。房间有自己的消息、成员、轮次、审批、移交记录和 settings（`homeScope`、`historyWindow`）。 |
-| 成员 | Member | 房间里的参与者，有两种类型：`dsh`（DSH 内置 agent）与 `acp`（外部 ACP CLI agent，如 Kimi Code、Qoder CN）。同一类型可有多个实例。 |
-| 成员定义 | Definition | 全局成员模板（`<dataDir>/definitions.json`），声明 `type`、`command`、`args`、`models`、`supportedTiers` 等；房间成员从定义创建。面板可查看定义、probe 可用性，并扫描/导入本机 ACP Agent 为新定义（不覆盖已有 id）；编辑/删除仍由管理员停机编辑 `definitions.json`、重启生效。 |
-| ACP Agent 发现/导入 | discovery / import | 扫描已知 ACP CLI 目录（`PATH`；Windows 按 `PATHEXT` 解析），并用真实 ACP `initialize` 握手验证候选；仅在 DSH 设置 → Agent Hub 中显式导入为新定义（追加、不覆盖已有 id），导入会更新 `definitions.json` 与 SHA-256 基线。`POST /agent-hub/api/acp-agents/discover`、`/import`。 |
+| 成员 | Member | 房间里的参与者，有两种类型：`dsh`（DSH 内置 agent）与 `acp`（外部 ACP CLI agent，如 MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI 等）。同一类型可有多个实例。 |
+| 成员定义 | Definition | 全局成员模板（`<dataDir>/definitions.json`），声明 `type`、`command`、`args`、`models`、`supportedTiers` 等；房间成员从定义创建。面板可查看定义、probe 可用性，并扫描/导入本机 ACP Agent 为新定义，或通过「新增自定义 ACP」经真实握手验证后新增定义（均不覆盖已有 id）；编辑/删除仍由管理员停机编辑 `definitions.json`、重启生效。 |
+| ACP Agent 发现/导入 | discovery / import | 扫描已知 ACP Agent 目录（27 个，包含国内的 MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI、Kimi Code 等；POSIX 上合并进程 PATH 与登录 shell PATH；Windows 按 `PATHEXT` 解析），并用真实 ACP `initialize` 握手验证候选；仅在 DSH 设置 → Agent Hub 中显式导入为新定义（追加、不覆盖已有 id），导入会更新 `definitions.json` 与 SHA-256 基线。`POST /agent-hub/api/acp-agents/discover`、`/import`；`POST /agent-hub/api/definitions` 用于新增自定义 ACP 定义。 |
 | 人格 | Persona | 定义中的 `role` / `persona` 文本，用于描述成员在房间中的角色与说话方式；与成员家目录（SOUL/AGENTS/MEMORY）共同构成成员上下文。 |
 | 成员家目录 | Home | 成员级人格/记忆文件目录（`SOUL.md`、`AGENTS.md`、`MEMORY.md` 等）。v1 不在面板内编辑，只显示路径，用户手动编辑文件，下一轮生效。 |
 | 家目录作用域 | `homeScope` | 房间 settings 之一：`project`（默认，工作区级共享路径）或 `room`（房间级）。路径位于 `dataDir/homes/` 下（`projects/<workspaceId>/home/<memberId>` 或 `rooms/<roomId>/home/<memberId>`）。 |

@@ -7,10 +7,10 @@
  * Run: node scripts/acp-detection-acceptance.mjs
  */
 import { createHash } from 'node:crypto'
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AcpDetection, ACP_AGENT_CATALOG, acpAgentDefinition } from '../lib/acp-agents.js'
+import { AcpDetection, ACP_AGENT_CATALOG, acpAgentDefinition, resolveLoginShellPath } from '../lib/acp-agents.js'
 import { DefinitionsManager } from '../lib/definitions.js'
 
 let passed = 0
@@ -132,6 +132,12 @@ setInterval(() => {}, 1000)
 
   check('catalog includes kimi-code with kimi acp', ACP_AGENT_CATALOG.some(item => item.id === 'kimi-code' && item.candidates?.[0]?.command === 'kimi' && item.candidates[0].args?.[0] === 'acp'))
   check('catalog includes qoder-cn with qodercn --acp', ACP_AGENT_CATALOG.some(item => item.id === 'qoder-cn' && item.candidates?.[0]?.command === 'qodercn' && item.candidates[0].args?.[0] === '--acp'))
+  check('catalog includes qoder (international) with qoder --acp', ACP_AGENT_CATALOG.some(item => item.id === 'qoder' && item.candidates?.[0]?.command === 'qoder' && item.candidates[0].args?.[0] === '--acp'))
+  check('catalog includes minimax-code with mcode acp', ACP_AGENT_CATALOG.some(item => item.id === 'minimax-code' && item.candidates?.[0]?.command === 'mcode' && item.candidates[0].args?.[0] === 'acp'))
+  check('catalog includes zcode adapter', ACP_AGENT_CATALOG.some(item => item.id === 'zcode' && item.candidates?.[0]?.command === 'zcode-acp-server' && item.candidates[0].args.length === 0))
+  check('catalog includes trae-cli acp serve', ACP_AGENT_CATALOG.some(item => item.id === 'trae-cli' && item.candidates?.[0]?.command === 'traecli' && item.candidates[0].args?.join(' ') === 'acp serve'))
+  check('catalog includes glm-zai adapter', ACP_AGENT_CATALOG.some(item => item.id === 'glm-zai' && item.candidates?.[0]?.command === 'glm-acp-agent'))
+  check('catalog includes iflow experimental acp', ACP_AGENT_CATALOG.some(item => item.id === 'iflow' && item.candidates?.[0]?.command === 'iflow' && item.candidates[0].args?.[0] === '--experimental-acp'))
   check('catalog includes doubao with acp serve', ACP_AGENT_CATALOG.some(item => item.id === 'doubao' && item.candidates?.[0]?.command === 'doubao' && item.candidates[0].args?.join(' ') === 'acp serve'))
   check('catalog has unique ids', new Set(ACP_AGENT_CATALOG.map(item => item.id)).size === ACP_AGENT_CATALOG.length)
   check('catalog does not contain npx-only adapters', !ACP_AGENT_CATALOG.some(item => item.candidates.some(candidate => candidate.command === 'npx')))
@@ -202,16 +208,54 @@ setInterval(() => {}, 1000)
   check('hanging handshake times out and is rejected', hung.agents.length === 0)
   check('hanging handshake respects timeout', elapsed >= 300 && elapsed < 3000, elapsed)
 
+  if (!isWindows) {
+    const loginDir = join(root, 'login-bin')
+    await mkdir(loginDir, { recursive: true })
+    const loginAgentName = 'login-only-acp-agent'
+    const loginAgentPath = join(loginDir, loginAgentName)
+    await writeFile(loginAgentPath, `#!${process.execPath}\n${fakeSource}`, { mode: 0o755 })
+    const loginShell = join(root, 'fake-login-shell')
+    await writeFile(loginShell, `#!/bin/sh\nprintf 'login shell banner\\n%s\\n' '${loginDir}'\n`, { mode: 0o755 })
+    const slowShell = join(root, 'slow-login-shell')
+    await writeFile(slowShell, '#!/bin/sh\nexec sleep 5\n', { mode: 0o755 })
+    const shellEnv = { ...env, SHELL: loginShell }
+    const loginCatalog = [{ id: 'login-only', candidates: [{ command: loginAgentName, args: ['acp'] }] }]
+    const loginDetection = new AcpDetection({
+      catalog: loginCatalog, env: shellEnv, cwd: root, loginShell: true,
+      timeoutMs: 1200, loginPathTimeoutMs: 1000,
+    })
+    const loginDiscovered = await loginDetection.discover()
+    check('login shell PATH is merged into discovery', loginDiscovered.agents[0]?.resolvedPath === loginAgentPath, loginDiscovered)
+    const resolvedLoginPath = await resolveLoginShellPath(shellEnv, { timeoutMs: 1000 })
+    check('resolveLoginShellPath returns the last non-empty PATH line', resolvedLoginPath === loginDir, resolvedLoginPath)
+    const failedLoginPath = await resolveLoginShellPath({ ...env, SHELL: join(root, 'missing-shell') }, { timeoutMs: 300 })
+    check('resolveLoginShellPath falls back on a missing shell', failedLoginPath === '', failedLoginPath)
+    const slowStarted = Date.now()
+    const slowLoginPath = await resolveLoginShellPath({ ...env, SHELL: slowShell }, { timeoutMs: 200 })
+    const slowElapsed = Date.now() - slowStarted
+    check('resolveLoginShellPath times out and falls back', slowLoginPath === '' && slowElapsed < 2000, { slowLoginPath, slowElapsed })
+    const noLoginDetection = new AcpDetection({
+      catalog: loginCatalog, env: shellEnv, cwd: root, loginShell: false, timeoutMs: 1200,
+    })
+    check('loginShell=false keeps only the injected PATH', (await noLoginDetection.discover()).agents.length === 0)
+    const customOk = await loginDetection.verifyCommand(loginAgentName, ['acp'])
+    check('verifyCommand accepts a live custom ACP command', customOk.ok === true && customOk.resolvedPath === loginAgentPath && customOk.version === '9.9.9-test', customOk)
+    const customMissing = await loginDetection.verifyCommand('definitely-not-a-command', [])
+    check('verifyCommand reports not-found for a missing command', customMissing.ok === false && customMissing.reason === 'not-found', customMissing)
+    const customBad = await loginDetection.verifyCommand(invalidAgent.name, [])
+    check('verifyCommand reports handshake-failed for an invalid ACP agent', customBad.ok === false && customBad.reason === 'handshake-failed', customBad)
+  }
+
   if (agent) {
     const definition = acpAgentDefinition(agent)
-    check('acpAgentDefinition builds an acp definition', definition.type === 'acp' && definition.id === 'fake-acp' && definition.acp.command === 'fake-acp-agent' && definition.acp.args[0] === 'acp', definition)
+    check('acpAgentDefinition builds an acp definition with the resolved path', definition.type === 'acp' && definition.id === 'fake-acp' && definition.acp.command === fakeAgent.command && definition.acp.args[0] === 'acp', definition)
     check('acpAgentDefinition keeps metadata', definition.acp.authHint === 'fake login' && definition.acp.permissionArgs.full[0] === '--yolo' && definition.models[0].id === 'fake-model')
 
     const dataDir = join(root, 'data')
     const manager = new DefinitionsManager({ dataDir, firstBoot: true, log: () => {} })
     await manager.init()
     const before = await manager.snapshot()
-    check('definitions manager starts with builtins', before.integrity.paused === false && before.raw.length >= 4, before.raw.length)
+    check('definitions manager starts with DSH builtins only', before.integrity.paused === false && before.raw.length === 3 && before.raw.every(item => item.type === 'dsh'), before.raw.map(item => item.id))
     const builtinCount = before.raw.length
     const imported = await manager.importDefinition(definition)
     check('import returns the new definition', imported.definition.id === 'fake-acp' && imported.definition.type === 'acp')
@@ -224,7 +268,7 @@ setInterval(() => {}, 1000)
     check('import rewrites sha256 baseline', baseline.hash === actualHash, baseline.hash)
     const after = await manager.snapshot()
     check('snapshot reflects the imported definition without pausing', after.raw.some(item => item.id === 'fake-acp') && after.integrity.paused === false)
-    check('imported definition masked copy is returned', imported.definition.acp && imported.definition.acp.command === 'fake-acp-agent')
+    check('imported definition masked copy is returned', imported.definition.acp && imported.definition.acp.command === fakeAgent.command)
 
     await checkThrows('duplicate import is rejected', () => manager.importDefinition(definition), 'VALIDATION_ERROR')
     await checkThrows('invalid definition import is rejected', () => manager.importDefinition({ id: 'bad', type: 'acp' }), 'VALIDATION_ERROR')

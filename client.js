@@ -230,6 +230,27 @@ window.__ModuleLoader__.load({
         acpDiscoveryImported: '已导入 {name}',
         acpDiscoveryVersion: '版本：{version}',
         acpDiscoveryAuthHint: '登录提示：{hint}',
+        customAcpOpen: '新增自定义 ACP',
+        customAcpTitle: '新增自定义 ACP',
+        customAcpHint: '创建前会执行一次真实 ACP 握手验证；失败不会写入定义。',
+        customAcpName: '显示名',
+        customAcpNamePlaceholder: '例如 My Agent',
+        customAcpId: '标识',
+        customAcpIdPlaceholder: '例如 my-agent',
+        customAcpIdHint: '小写字母、数字、-、_，最长 64',
+        customAcpIdInvalid: '标识只能使用小写字母、数字、-、_，且必须以字母或数字开头',
+        customAcpCommand: '命令',
+        customAcpCommandPlaceholder: '例如 /usr/local/bin/my-agent',
+        customAcpCommandHint: '命令名会在登录 shell 的 PATH 中查找；保存解析后的绝对路径',
+        customAcpArgs: '参数（每行一个）',
+        customAcpArgsPlaceholder: '例如 --acp',
+        customAcpAuthHint: '登录提示（可选）',
+        customAcpAuthHintPlaceholder: '例如 my-agent login',
+        customAcpDescription: '描述（可选）',
+        customAcpDescriptionPlaceholder: '这个 Agent 的用途',
+        customAcpCreate: '验证并创建',
+        customAcpCreating: '验证中…',
+        customAcpCreated: '已新增 {name}',
         type: '类型',
         defaultTier: '默认权限档',
         supportedTiers: '支持权限档',
@@ -402,6 +423,8 @@ window.__ModuleLoader__.load({
         'err_agent-preset/not-found': 'agent preset 不存在',
         err_PROBE_RATE_LIMITED: '探测过于频繁，请稍后再试',
         err_PROBE_UNSUPPORTED: '该定义不支持探测',
+        err_ACP_COMMAND_NOT_FOUND: '找不到可执行的 ACP 命令',
+        err_ACP_HANDSHAKE_FAILED: 'ACP 握手失败，请检查命令与参数',
         err_APPROVAL_ALREADY_DECIDED: '该审批已被处理',
         err_APPROVAL_EXPIRED: '该审批已过期',
         err_APPROVAL_OPTION_UNAVAILABLE: '审批选项当前不可用',
@@ -498,6 +521,27 @@ window.__ModuleLoader__.load({
         acpDiscoveryImported: 'Imported {name}',
         acpDiscoveryVersion: 'Version: {version}',
         acpDiscoveryAuthHint: 'Login hint: {hint}',
+        customAcpOpen: 'Add custom ACP',
+        customAcpTitle: 'Add custom ACP',
+        customAcpHint: 'A real ACP handshake is verified before creation; failures are not saved.',
+        customAcpName: 'Display name',
+        customAcpNamePlaceholder: 'e.g. My Agent',
+        customAcpId: 'ID',
+        customAcpIdPlaceholder: 'e.g. my-agent',
+        customAcpIdHint: 'Lowercase letters, digits, - and _, up to 64 characters',
+        customAcpIdInvalid: 'ID must use lowercase letters, digits, - and _, and start with a letter or digit',
+        customAcpCommand: 'Command',
+        customAcpCommandPlaceholder: 'e.g. /usr/local/bin/my-agent',
+        customAcpCommandHint: 'Command names are resolved against the login shell PATH; the resolved absolute path is saved',
+        customAcpArgs: 'Arguments (one per line)',
+        customAcpArgsPlaceholder: 'e.g. --acp',
+        customAcpAuthHint: 'Login hint (optional)',
+        customAcpAuthHintPlaceholder: 'e.g. my-agent login',
+        customAcpDescription: 'Description (optional)',
+        customAcpDescriptionPlaceholder: 'What this agent is for',
+        customAcpCreate: 'Verify and create',
+        customAcpCreating: 'Verifying…',
+        customAcpCreated: 'Added {name}',
         type: 'Type',
         defaultTier: 'Default tier',
         supportedTiers: 'Supported tiers',
@@ -670,6 +714,8 @@ window.__ModuleLoader__.load({
         'err_agent-preset/not-found': 'Agent preset not found',
         err_PROBE_RATE_LIMITED: 'Probe rate limited; try again later',
         err_PROBE_UNSUPPORTED: 'This definition does not support probe',
+        err_ACP_COMMAND_NOT_FOUND: 'ACP command not found or not executable',
+        err_ACP_HANDSHAKE_FAILED: 'ACP handshake failed; check the command and arguments',
         err_APPROVAL_ALREADY_DECIDED: 'Approval already decided',
         err_APPROVAL_EXPIRED: 'Approval expired',
         err_APPROVAL_OPTION_UNAVAILABLE: 'Approval option unavailable',
@@ -1037,6 +1083,113 @@ window.__ModuleLoader__.load({
       }))
     }
 
+    function CustomAcpDialog(props) {
+      const { t, onClose, onCreated, errText } = props
+      const [name, setName] = useState('')
+      const [id, setId] = useState('')
+      const [command, setCommand] = useState('')
+      const [argsText, setArgsText] = useState('')
+      const [authHint, setAuthHint] = useState('')
+      const [description, setDescription] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+
+      function close() {
+        if (!busy) onClose()
+      }
+
+      async function submit() {
+        if (busy) return
+        const trimmedId = id.trim()
+        if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(trimmedId)) {
+          setError(t('customAcpIdInvalid'))
+          return
+        }
+        setBusy(true)
+        setError(null)
+        try {
+          const args = argsText.split(/\r?\n/).map(function (line) { return line.trim() }).filter(function (line) { return line.length > 0 })
+          const acp = { command: command.trim(), args: args }
+          const hint = authHint.trim()
+          if (hint) acp.authHint = hint
+          const res = await apiCall('POST', '/definitions', {
+            requestId: newId(),
+            id: trimmedId,
+            displayName: name.trim(),
+            description: description.trim(),
+            acp: acp,
+          })
+          await onCreated(res.definition)
+        } catch (err) {
+          setError(errText(err))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const inputStyle = STYLES.dialogInput
+      const labelStyle = { fontSize: 13, color: COLORS.secondary }
+      return h(Modal, {
+        title: t('customAcpTitle'),
+        onClose: close,
+        footer: [
+          h(DialogBtn, { key: 'cancel', onClick: close, disabled: busy }, t('cancel')),
+          h(DialogBtn, {
+            key: 'ok', kind: 'primary', disabled: busy || !name.trim() || !id.trim() || !command.trim(),
+            'data-testid': 'custom-acp-create', onClick: submit,
+          }, busy ? t('customAcpCreating') : t('customAcpCreate')),
+        ],
+      },
+      h('div', { style: STYLES.col, 'data-testid': 'custom-acp-dialog' },
+        h('div', { style: { fontSize: 12, color: COLORS.tertiary, lineHeight: '18px' } }, t('customAcpHint')),
+        error ? h(Banner, { kind: 'error' }, error) : null,
+        h('div', { style: STYLES.col },
+          h('div', { style: labelStyle }, t('customAcpName')),
+          h('input', {
+            value: name, maxLength: 100, style: inputStyle, 'data-testid': 'custom-acp-name',
+            placeholder: t('customAcpNamePlaceholder'),
+            onChange: function (event) { setName(event.target.value) },
+          })),
+        h('div', { style: STYLES.col },
+          h('div', { style: labelStyle }, t('customAcpId')),
+          h('input', {
+            value: id, maxLength: 64, style: inputStyle, 'data-testid': 'custom-acp-id',
+            placeholder: t('customAcpIdPlaceholder'),
+            onChange: function (event) { setId(event.target.value) },
+          }),
+          h('div', { style: { fontSize: 11, color: COLORS.tertiary, lineHeight: '16px' } }, t('customAcpIdHint'))),
+        h('div', { style: STYLES.col },
+          h('div', { style: labelStyle }, t('customAcpCommand')),
+          h('input', {
+            value: command, maxLength: 500, style: inputStyle, 'data-testid': 'custom-acp-command',
+            placeholder: t('customAcpCommandPlaceholder'),
+            onChange: function (event) { setCommand(event.target.value) },
+          }),
+          h('div', { style: { fontSize: 11, color: COLORS.tertiary, lineHeight: '16px' } }, t('customAcpCommandHint'))),
+        h('div', { style: STYLES.col },
+          h('div', { style: labelStyle }, t('customAcpArgs')),
+          h('textarea', {
+            rows: 3, value: argsText, 'data-testid': 'custom-acp-args',
+            style: Object.assign({}, inputStyle, { height: 'auto', minHeight: 72, padding: '8px 14px', resize: 'vertical', lineHeight: '22px' }),
+            placeholder: t('customAcpArgsPlaceholder'),
+            onChange: function (event) { setArgsText(event.target.value) },
+          })),
+        h('div', { style: STYLES.col },
+          h('div', { style: labelStyle }, t('customAcpAuthHint')),
+          h('input', {
+            value: authHint, maxLength: 300, style: inputStyle, 'data-testid': 'custom-acp-authhint',
+            placeholder: t('customAcpAuthHintPlaceholder'),
+            onChange: function (event) { setAuthHint(event.target.value) },
+          })),
+        h('div', { style: STYLES.col },
+          h('div', { style: labelStyle }, t('customAcpDescription')),
+          h('input', {
+            value: description, maxLength: 500, style: inputStyle, 'data-testid': 'custom-acp-description',
+            placeholder: t('customAcpDescriptionPlaceholder'),
+            onChange: function (event) { setDescription(event.target.value) },
+          }))))
+    }
+
     function tierLabel(t, tier) {
       const key = 'tier_' + tier
       const mapped = t(key)
@@ -1155,7 +1308,7 @@ window.__ModuleLoader__.load({
     // ---------- panels ----------
 
     function DefinitionsPanel(props) {
-      const { t, definitions, probeResults, onProbe, busy, canProbe, discovery, discoverBusy, canDiscover, onDiscover, importBusyId, onImport } = props
+      const { t, definitions, probeResults, onProbe, busy, canProbe, discovery, discoverBusy, canDiscover, onDiscover, importBusyId, onImport, canAddCustom, onCustomOpen } = props
       const T = function (key, params) { return fmt(t(key), params) }
       const agents = discovery && Array.isArray(discovery.agents) ? discovery.agents : null
       const discoveryBlock = h('div', { style: { ...STYLES.card, marginBottom: 8 }, 'data-testid': 'acp-discovery' },
@@ -1225,7 +1378,9 @@ window.__ModuleLoader__.load({
         })
       return h('div', { style: STYLES.col },
         discoveryBlock,
-        h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('definitionsReadOnly')),
+        h('div', { style: { ...STYLES.row, justifyContent: 'space-between' } },
+          h('div', { style: { fontSize: 11, color: COLORS.tertiary } }, t('definitionsReadOnly')),
+          h(Btn, { disabled: !canAddCustom, onClick: onCustomOpen, 'data-testid': 'custom-acp-open' }, t('customAcpOpen'))),
         definitionsBlock
       )
     }
@@ -1242,6 +1397,7 @@ window.__ModuleLoader__.load({
       const [acpDiscoverError, setAcpDiscoverError] = useState(null)
       const [acpDiscoverBusy, setAcpDiscoverBusy] = useState(false)
       const [acpImportBusyId, setAcpImportBusyId] = useState(null)
+      const [customAcpOpen, setCustomAcpOpen] = useState(false)
       const [notice, setNotice] = useState(null)
       const discoveryAskedRef = useRef(false)
       const noticeTimerRef = useRef(null)
@@ -1283,6 +1439,7 @@ window.__ModuleLoader__.load({
       const canDiscover = !!(boot && !bootLocked)
       const definitions = boot && Array.isArray(boot.definitions) ? boot.definitions : []
       const integrity = boot && boot.integrity ? boot.integrity : null
+      const canAddCustom = !!(boot && !bootLocked && !(integrity && integrity.paused))
 
       async function probeDefinition(def) {
         if (probeBusyId) return
@@ -1335,6 +1492,20 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function handleCustomCreated(def) {
+        setCustomAcpOpen(false)
+        notify('ok', T('customAcpCreated', { name: def.displayName || def.id }))
+        setAcpDiscovery(function (prev) {
+          if (!prev || !Array.isArray(prev.agents)) return prev
+          return Object.assign({}, prev, {
+            agents: prev.agents.map(function (item) {
+              return item.id === def.id ? Object.assign({}, item, { existing: true, canImport: false }) : item
+            }),
+          })
+        })
+        await load()
+      }
+
       useEffect(function () {
         if (!boot || bootLocked || discoveryAskedRef.current) return
         discoveryAskedRef.current = true
@@ -1366,6 +1537,12 @@ window.__ModuleLoader__.load({
         onProbe: probeDefinition, busy: !!probeBusyId || loading, canProbe: canProbe,
         discovery: acpDiscovery, discoverBusy: acpDiscoverBusy, canDiscover: canDiscover,
         onDiscover: discoverAcpAgents, importBusyId: acpImportBusyId, onImport: importAcpAgent,
+        canAddCustom: canAddCustom, onCustomOpen: function () { setCustomAcpOpen(true) },
+      }) : null,
+      customAcpOpen ? h(CustomAcpDialog, {
+        t: t, errText: errText,
+        onClose: function () { setCustomAcpOpen(false) },
+        onCreated: handleCustomCreated,
       }) : null)
     }
 
