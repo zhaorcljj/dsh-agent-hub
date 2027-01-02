@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 平台 | Linux 或 Windows（win32） | Linux：`uname -s` 输出 `Linux`；Windows：`node -p "process.platform"` 输出 `win32` |
 | Node.js | `^24.22.3 || >=26.13.1`（与 DSH 宿主 engines 一致） | `node -v` |
-| DeepSeek Harness | `>=0.3.0-rc.4 <=0.4.1-alpha.1`（由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示） | `dsh --version` |
+| DeepSeek Harness | `>=0.3.0-rc.4 <0.5.0-0`（覆盖整个 0.4.x，含预发布版；由 `engines.dsh` 强制；不满足时 DSH 安装/激活会拒绝并给出 `allow-version` 风险提示） | `dsh --version` |
 | DSH profile | 已初始化目标 profile（Web 默认 `web`；Desktop 为 `desktop`） | `ls "$DSH_HOME/profiles"`（未设 `DSH_HOME` 时看 `~/.dsh/profiles`） |
 | 外部 CLI（可选） | 使用外部成员时：按需安装对应 CLI/适配器（如 Kimi Code、Qoder、Qoder CN、MiniMax Code、TRAE CLI、Doubao CLI、ZCode、GLM、iFlow CLI 等）到 `PATH` 或登录 shell 的 PATH 中并已登录；命令与登录方式见 README「ACP Agent 自动发现与导入」 | `which <command>`（如 `which mcode`、`which qodercn`）；并按 README 对应登录命令完成登录 |
 | 数据目录 | 可写：默认 `$DSH_HOME/data/agent-hub`，或你配置的 `Config.dataDir` | 启动后 `bootstrap` 返回的 `dataDir` |

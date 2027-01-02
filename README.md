@@ -61,7 +61,7 @@ v1 交付房间视图；成员定义/权限/调度隔离/handoff/人格记忆按
 
 > 完整分步、验证点与界面检查点见 [docs/install.md](docs/install.md)。Web 与 Desktop（`desktop` profile）各自独立安装/启用/升级/卸载。
 
-**前置**：Linux 或 Windows（win32）；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <=0.4.1-alpha.1`；外部成员（可选）按需安装对应 CLI/适配器到 `PATH`（POSIX 上同时支持登录 shell 的 PATH）并完成登录（ACP 目录、命令与登录方式见下文「ACP Agent 自动发现与导入」）。
+**前置**：Linux 或 Windows（win32）；Node `^24.22.3 || >=26.13.1`；DSH `>=0.3.0-rc.4 <0.5.0-0`（覆盖整个 0.4.x，含预发布版；不含 0.5）；外部成员（可选）按需安装对应 CLI/适配器到 `PATH`（POSIX 上同时支持登录 shell 的 PATH）并完成登录（ACP 目录、命令与登录方式见下文「ACP Agent 自动发现与导入」）。
 
 1. 在目标 profile 上安装（未发布前用本地路径）：
    ```bash
