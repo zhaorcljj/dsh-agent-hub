@@ -10,7 +10,7 @@
 | 房间 | Room | 工作区下的一个协作房间，不隶属任何会话；同名工作区下可有多个房间。房间有自己的消息、成员、轮次、审批、移交记录和 settings（`homeScope`、`historyWindow`）。 |
 | 成员 | Member | 房间里的参与者，有两种类型：`dsh`（DSH 内置 agent）与 `acp`（外部 ACP CLI agent，如 MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI 等）。同一类型可有多个实例。 |
 | 成员定义 | Definition | 全局成员模板（`<dataDir>/definitions.json`），声明 `type`、`command`、`args`、`models`、`supportedTiers` 等；房间成员从定义创建。面板可查看定义、probe 可用性，并扫描/导入本机 ACP Agent 为新定义，或通过「新增自定义 ACP」经真实握手验证后新增定义（均不覆盖已有 id）；编辑/删除仍由管理员停机编辑 `definitions.json`、重启生效。 |
-| 成员模型与推理强度 | `member.model` | 成员级模型选择：`{ id, provider?, effort? }`。DSH 成员从实时模型目录选择并校验 provider/effort；ACP 成员未使用会话配置项时回退定义 `models` 静态列表，`effort` 通过 `--reasoning-effort` 传入。置为 `null` 表示使用默认模型。 |
+| 成员模型与推理强度 | `member.model` | 成员级模型选择：`{ id, provider?, effort? }`。DSH 成员从实时模型目录选择并校验 provider/effort；ACP 成员未使用会话配置项时回退定义 `models` 静态列表（按该模型 `args` 传参），不接受 `model.effort`，推理强度仅通过 ACP 会话配置项设置。置为 `null` 表示使用默认模型。 |
 | ACP 会话选项 | `member.acpConfig` | ACP 成员从 `session/new` 的 `configOptions` 探测出的 select/boolean 选项（如 `model`、`thought_level`），保存为键值 map（最多 64 项，值为字符串或布尔）；启动/恢复会话时通过 `session/set_config_option` 应用。 |
 | ACP Agent 发现/导入 | discovery / import | 扫描已知 ACP Agent 目录（27 个，包含国内的 MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI、Kimi Code 等；POSIX 上合并进程 PATH 与登录 shell PATH；Windows 按 `PATHEXT` 解析），并用真实 ACP `initialize` 握手验证候选；仅在 DSH 设置 → Agent Hub 中显式导入为新定义（追加、不覆盖已有 id），导入会更新 `definitions.json` 与 SHA-256 基线。`POST /agent-hub/api/acp-agents/discover`、`/import`；`POST /agent-hub/api/definitions` 用于新增自定义 ACP 定义。 |
 | 人格 | Persona | 定义中的 `role` / `persona` 文本，用于描述成员在房间中的角色与说话方式；与成员家目录（SOUL/AGENTS/MEMORY）共同构成成员上下文。 |
@@ -38,7 +38,7 @@
 | 权限三档 | `follow` / `ask` / `full` | 每个成员独立的权限档，中文为「跟随」「询问」「完全」（与客户端 UI 标签一致）。具体行为因成员类型（DSH / ACP）而异，详见 README「安全须知」。 |
 | 权限请求 / 审批 | Approval | 成员请求执行需要审批的操作时生成的待决项，存于房间的 `approvals.json`。状态：`pending` / `allowed` / `rejected` / `cancelled` / `expired` / `unavailable`。审批等待默认 5 分钟（`approvalTimeoutMs`），超时按 fail-closed 处理。 |
 | 风险确认 | `riskConfirmations` | 房间级确认状态：`{ acp: definitionId[], acpFull: definitionId[], parallel: boolean }`。首次启用某个 ACP 定义、ACP 成员权限档新增为 `full` 或首次切到 `full`、首次切到 `parallel` 前需确认（acp 与 acp-full 按 definitionId 独立确认）；通过 `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录，不能通过房间 `PATCH` 修改。缓存于房间数据，切回 `serial` 会清 `parallel` 确认。 |
-| 审批防自动放行 | fail-closed | 超时、不可用、无 `allow_once` 等情况一律拒绝/取消，不自动允许。ACP `full` 档仅选 `allow_once` 并传 CLI 完全权限参数；DSH `full` 档使用 `approval: never`（需审批的操作自动拒绝）。 |
+| 审批防自动放行 | fail-closed | 超时、不可用、无可接受的 allow 选项等情况一律拒绝/取消，不自动允许。ACP `full` 档优先 `allow_always`，否则 `allow_once`，并传 CLI 完全权限参数；DSH `full` 档使用 `approval: never`（需审批的操作自动拒绝）。 |
 
 ## 交接与消息
 

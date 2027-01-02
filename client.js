@@ -1382,11 +1382,25 @@ window.__ModuleLoader__.load({
       const configEffortOption = isAcp
         ? (acpOptions.find(function (item) { return item !== configModelOption && isAcpEffortOption(item) }) || null)
         : null
+      const configExtraOptions = isAcp
+        ? acpOptions.filter(function (item) {
+          return item && item !== configModelOption && item !== configEffortOption
+            && (item.type === 'select' || item.type === 'boolean')
+        })
+        : []
 
       function updateAcpConfigOption(optionId, value) {
         setAcpConfig(function (previous) {
           const next = Object.assign({}, previous)
           next[optionId] = value
+          return next
+        })
+      }
+
+      function removeAcpConfigOption(optionId) {
+        setAcpConfig(function (previous) {
+          const next = Object.assign({}, previous)
+          delete next[optionId]
           return next
         })
       }
@@ -1417,19 +1431,26 @@ window.__ModuleLoader__.load({
       }
 
       function renderConfigSelect(option, testId) {
-        const current = Object.prototype.hasOwnProperty.call(acpConfig, option.id) ? acpConfig[option.id] : option.currentValue
+        const explicit = Object.prototype.hasOwnProperty.call(acpConfig, option.id)
+        const current = explicit ? acpConfig[option.id] : ''
         const items = (Array.isArray(option.options) ? option.options : []).slice()
         if (current !== undefined && !items.some(function (item) { return item.value === current })) {
           items.push({ value: current, name: String(current) })
         }
         return h('select', {
-          value: current === undefined ? '' : current,
+          value: current,
           style: STYLES.input,
           'data-testid': testId,
-          onChange: function (event) { updateAcpConfigOption(option.id, event.target.value) },
-        }, items.map(function (item) {
+          onChange: function (event) {
+            if (event.target.value === '') removeAcpConfigOption(option.id)
+            else updateAcpConfigOption(option.id, event.target.value)
+          },
+        }, [h('option', { key: '__acp_default', value: '' },
+          option.currentValue !== undefined && option.currentValue !== ''
+            ? t('defaultModel') + ' (' + String(option.currentValue) + ')'
+            : t('defaultModel'))].concat(items.map(function (item) {
           return h('option', { key: String(item.value), value: item.value }, item.name || String(item.value))
-        }))
+        })))
       }
 
       function submit() {
@@ -1456,11 +1477,29 @@ window.__ModuleLoader__.load({
           return
         }
         const payload = { permissionTier: tier }
+        const knownConfigIds = new Set(acpOptions.map(function (option) { return option.id }))
+        const effectiveConfig = {}
+        Object.keys(acpConfig).forEach(function (key) {
+          if (acpOptionsState !== 'ready' || acpOptions.length === 0 || knownConfigIds.has(key)) effectiveConfig[key] = acpConfig[key]
+        })
+        const hadSavedConfig = isEdit && dialog.member.acpConfig && typeof dialog.member.acpConfig === 'object'
+          && Object.keys(dialog.member.acpConfig).length > 0
         if (isAcp) {
-          if (!configModelOption) payload.model = staticAcpModelPayload()
-          if (Object.keys(acpConfig).length > 0) payload.acpConfig = acpConfig
+          if (!configModelOption) {
+            const model = staticAcpModelPayload()
+            const unchanged = isEdit && initialModel && staticModelId === initialModel.id
+              || isEdit && !initialModel && staticModelId === ''
+            if (!unchanged) payload.model = model
+          }
+          if (Object.keys(effectiveConfig).length > 0) payload.acpConfig = effectiveConfig
+          else if (hadSavedConfig) payload.acpConfig = {}
         } else {
-          payload.model = dshModelPayload()
+          const model = dshModelPayload()
+          const unchanged = isEdit && initialModel && model
+            && model.id === initialModel.id
+            && (model.provider || '') === (initialModel.provider || '')
+            && (model.effort || '') === (initialModel.effort || '')
+          if (!unchanged) payload.model = model
         }
         if (trimmedName) payload.name = trimmedName
         if (trimmedRole) payload.roleTag = trimmedRole
@@ -1544,6 +1583,30 @@ window.__ModuleLoader__.load({
           renderConfigSelect(configEffortOption, 'member-effort'))
       }
 
+      const extraConfigFields = configExtraOptions.map(function (option) {
+        const explicit = Object.prototype.hasOwnProperty.call(acpConfig, option.id)
+        const current = explicit ? acpConfig[option.id] : ''
+        if (option.type === 'boolean') {
+          return h('div', { key: option.id, style: STYLES.col },
+            h('div', { style: STYLES.label }, option.name || option.id),
+            h('select', {
+              value: explicit ? String(current) : '',
+              style: STYLES.input,
+              'data-testid': 'acp-config-' + option.id,
+              onChange: function (event) {
+                if (event.target.value === '') removeAcpConfigOption(option.id)
+                else updateAcpConfigOption(option.id, event.target.value === 'true')
+              },
+            },
+            h('option', { value: '' }, t('defaultModel') + (option.currentValue !== undefined ? ' (' + String(option.currentValue) + ')' : '')),
+            h('option', { value: 'true' }, 'true'),
+            h('option', { value: 'false' }, 'false')))
+        }
+        return h('div', { key: option.id, style: STYLES.col },
+          h('div', { style: STYLES.label }, option.name || option.id),
+          renderConfigSelect(option, 'acp-config-' + option.id))
+      })
+
       return h(Modal, {
         title: isEdit ? t('editMember') : t('addMember'),
         onClose: function () { onDone(null) },
@@ -1578,6 +1641,7 @@ window.__ModuleLoader__.load({
       modelField,
       modelCatalogHint,
       effortField,
+      extraConfigFields,
       acpOptionsHint,
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('personaOverride')),
@@ -2648,13 +2712,16 @@ window.__ModuleLoader__.load({
         if (actionBusyRef.current) return
         if (!roomId || !canWrite) return
         const isRetry = !!(override && override.retry)
+        const currentParallel = room.settings && room.settings.executionMode === 'parallel'
         const targetMemberIds = isRetry
-          ? (override.turn.targetMemberIds || [])
+          ? (override.turn.targetMemberIds || []).filter(function (id) {
+            return members.some(function (m) { return m.id === id })
+          })
           : targets.filter(function (id) { return members.some(function (m) { return m.id === id }) })
         if (targetMemberIds.length === 0) { notify('error', t('noTargets')); return }
         const mode = isRetry
-          ? (override.turn.mode === 'parallel' ? 'parallel' : 'serial')
-          : (room.settings && room.settings.executionMode === 'parallel' ? 'parallel' : 'serial')
+          ? (currentParallel ? 'parallel' : 'serial')
+          : (currentParallel ? 'parallel' : 'serial')
         const text = isRetry ? (override.turn.taskText || '') : (taskText.trim() && taskText.trim() !== lastUserText.trim() ? taskText.trim() : '')
         const run = function () {
           const body = { kind: 'execution', targetMemberIds: targetMemberIds, mode: mode, requestId: newId() }
@@ -2939,9 +3006,11 @@ window.__ModuleLoader__.load({
       const failedTurns = turns.filter(function (item) { return item.state === 'failed' || item.state === 'cancelled' }).slice(-3).reverse()
       const successfulRetriesBySource = new Map()
       const retryTurnIds = new Set()
+      const activeRetrySources = new Set()
       turns.forEach(function (item) {
         if (!item) return
         if (item.retryOf && item.state === 'done') successfulRetriesBySource.set(item.retryOf, item)
+        if (item.retryOf && (item.state === 'queued' || item.state === 'running')) activeRetrySources.add(item.retryOf)
         if (item.retryOf || item.taskSource === 'retry') retryTurnIds.add(item.id)
       })
       const runningTurns = turns.filter(function (item) { return item.state === 'running' || item.state === 'queued' })
@@ -3246,7 +3315,7 @@ window.__ModuleLoader__.load({
                     ? h('span', { style: { marginLeft: 6 } }, h(Chip, null, t('retriedTurnBadge')))
                     : null),
                 canWrite ? h(Btn, {
-                  kind: 'default', disabled: busy,
+                  kind: 'default', disabled: busy || activeRetrySources.has(turn.id),
                   title: t('retryTurnHint'),
                   'data-testid': 'retry-turn',
                   onClick: function () { executeTurn({ retry: true, turn: turn }) },

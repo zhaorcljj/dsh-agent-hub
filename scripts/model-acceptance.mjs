@@ -67,6 +67,11 @@ const seedDefinitions = [
     acp: { command: process.execPath, args: ['-e', ''] },
     models: [{ id: 'legacy-model', label: 'Legacy' }],
   },
+  {
+    id: 'fake-acp-bad', type: 'acp', displayName: 'Fake ACP Bad',
+    acp: { command: process.execPath, args: ['-e', ''] },
+    models: [],
+  },
 ]
 let defs
 const store = new HubStore({
@@ -160,6 +165,12 @@ try {
     r.json?.data?.member?.model?.provider === 'prov2' &&
     r.json?.data?.member?.model?.effort === 'high', r.json)
 
+  r = await api('PATCH', `/api/rooms/${roomId}/members/${dshMemberId}`, { permissionTier: 'ask' })
+  check('DSH member provider survives unrelated update',
+    r.status === 200 &&
+    r.json?.data?.member?.model?.id === 'model-b' &&
+    r.json?.data?.member?.model?.provider === 'prov2', r.json)
+
   r = await api('PATCH', `/api/rooms/${roomId}/members/${dshMemberId}`, {
     model: { id: 'model-b', provider: 'prov2', effort: 'low' },
   })
@@ -232,6 +243,16 @@ try {
   const acpMemberId = r.json?.data?.member?.id
 
   r = await api('PATCH', `/api/rooms/${roomId}/members/${acpMemberId}`, {
+    model: { id: 'm1', effort: 'high' },
+  })
+  check('ACP member rejects model.effort 400',
+    r.status === 400 && r.json?.error?.code === 'VALIDATION_ERROR', r.json)
+
+  r = await api('PATCH', `/api/rooms/${roomId}/members/${acpMemberId}`, { name: 'ACP renamed' })
+  check('ACP acpConfig survives unrelated update',
+    r.status === 200 && r.json?.data?.member?.acpConfig?.model === 'm2', r.json)
+
+  r = await api('PATCH', `/api/rooms/${roomId}/members/${acpMemberId}`, {
     acpConfig: { 'bad key': 'x' },
   })
   check('ACP acpConfig invalid key rejected 400',
@@ -285,12 +306,12 @@ try {
     error.name = 'StartFailure'
     throw error
   }
-  r = await api('POST', `/api/rooms/${roomId}/acp-config-options`, { definitionId: 'fake-acp' })
+  r = await api('POST', `/api/rooms/${roomId}/acp-config-options`, { definitionId: 'fake-acp-bad' })
   check('probe maps StartFailure to ACP_HANDSHAKE_FAILED',
     r.status === 400 && r.json?.error?.code === 'ACP_HANDSHAKE_FAILED' && r.json?.error?.message === 'ACP handshake timeout', r.json)
 
   runtimeImpl = null
-  r = await api('POST', `/api/rooms/${roomId}/acp-config-options`, { definitionId: 'fake-acp' })
+  r = await api('POST', `/api/rooms/${roomId}/acp-config-options`, { definitionId: 'fake-acp-bad' })
   check('probe returns 503 when runtime is unavailable',
     r.status === 503 && r.json?.error?.code === 'SERVICE_UNAVAILABLE', r.json)
 } finally {

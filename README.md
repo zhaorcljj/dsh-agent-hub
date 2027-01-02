@@ -90,7 +90,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 | `reconcileIntervalMs` | number（毫秒，1000–2147483647） | `15000`（15 秒） | 启动对账与失败清理任务（归档失败/进程释放失败）的重试周期；全房空闲且无待处理任务时只跳过每房 turn reconcile 调度，仍执行工作区失效探测与 idle handle 释放（清理任务照常重试） |
 
 - `acpHandshakeTimeoutMs` 固定 15000（15 秒），不暴露为 Config；`stopOnlyCurrent` 不暴露；`historyWindow`（默认 30）是房间 settings，不是 Config。
-- `dataDir` 校验：非空字符串（≤4096）、不含 `..` 段；禁止根目录、`$HOME` 及其祖先、`$DSH_HOME` 及其祖先、系统目录（Linux 如 `/etc`、`/usr`、`/bin`、`/boot`、`/proc`；Windows 如 `C:\Windows`、`C:\Program Files`、`C:\ProgramData`）、共享可写根（`/tmp` 等）下新建；允许 `$HOME` 下的子目录（含 `$DSH_HOME` 的子目录，如默认 `~/.dsh/data/agent-hub`）；`dataDir` 本身不能是符号链接；Linux 上已存在时需属于当前用户且 group/other 不可写。
+- `dataDir` 校验：非空字符串（≤4096）、不含 `..` 段；禁止根目录、`$HOME` 及其祖先、`$DSH_HOME` 及其祖先、系统目录（Linux 如 `/etc`、`/usr`、`/bin`、`/boot`、`/proc`；Windows 如 `C:\Windows`、`C:\Program Files`、`C:\ProgramData`）、共享可写根（`/tmp`、`C:\Windows\Temp`、`C:\Users\Public` 等）下新建；允许 `$HOME` 下的子目录（含 `$DSH_HOME` 的子目录，如默认 `~/.dsh/data/agent-hub`）；`dataDir` 本身不能是符号链接；Linux 上已存在时需属于当前用户且 group/other 不可写。**Windows 上不校验目录 ACL**：请把 `dataDir` 放在仅当前用户可写的私有目录，不要放在共享目录或权限宽松的位置。
 - 配置通过 profile 的 `cordis.patch.yml` 按行 id 覆盖。示例（首次安装由插件包内 `cordis.patch.yml` 声明；行 id/name 为 `dsh-plugin-agent-hub`）：
 
 ```yaml
@@ -114,6 +114,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
   - 定义里的 `authHint`（登录提示）会在 owner 认证后的 UI/API 中展示，只写“请在终端登录”这类提示，不要写 token/凭据；它同时明文保存在 `definitions.json`。
   - `models[].args` 会持久化在 `definitions.json` 并在 definitions API/UI 返回（脱敏只掩码 `acp.env` 的值）；如果 CLI 需要敏感参数（如密钥/token），不要写进 `models[].args` 或 `acp.args`，改用 CLI 自身配置或环境变量，且不要提交到公开仓库/工单/截图。
   - `acp.env` 磁盘明文保存，接口/UI 输出时掩码为 `***`；仍建议不要写入不必要的凭据。
+  - 定义加载时对 `acp.env` 做键名校验（需为合法环境变量名）并拒绝加载器/运行时注入类变量（如 `LD_*`、`DYLD_*`、`NODE_OPTIONS`、`PYTHON*`、`GIT_*`、`BASH_ENV`、`PATH`、`HOME`、`SHELL` 等）；`acp.args`/`models[].args`/`permissionArgs.full` 有数量与长度上限，超限项会被忽略。
   - 数据目录与日志不加密；日志会尽量脱敏但不保证覆盖全部敏感信息。备份/分享日志前先审阅。
 
 ## 使用流程
@@ -164,7 +165,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 - **DSH 成员**：成员弹窗的模型与推理强度选项来自 `GET /agent-hub/api/models`（实时读取 DSH 的 `llm.listProviders` / `listModels` / `resolveModelInfo`，包含每个模型的 `reasoning.efforts` 与 `reasoning.defaultEffort`）。可选择「使用 DSH 默认模型」或具体模型；多 provider 提供同名模型时保存 `model.provider`，单选模型会按目录自动补齐 provider。`member.model` 形如 `{ id, provider?, effort? }`。服务端按实时目录校验：模型不存在、provider 不匹配、不支持的 effort 或不指定 provider 的同名模型返回 400 `VALIDATION_ERROR`，模型目录不可用返回 503 `SERVICE_UNAVAILABLE`；将 `model` 置为 `null` 可清除成员模型（回到 DSH 默认模型）。
 - **ACP 成员**：成员弹窗调用 `POST /agent-hub/api/rooms/:roomId/acp-config-options`（body `{ definitionId }`），服务端通过一次真实 ACP `session/new` 读取 `configOptions`，返回可展示的 select/boolean 选项；面板展示 `model` 与 `thought_level`（或推理/effort 相关的 select 项），选择结果保存在 `member.acpConfig`。启动或恢复 ACP 会话时依次调用 `session/set_config_option` 应用；不支持的配置项、非法取值或设置失败会作为成员启动失败返回。成员弹窗中 `acpConfig` 仅对 ACP 成员有效（DSH 成员提交返回 400），设为 `null` 或 `{}` 会清空；最多 64 项，键须匹配 `^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$`，值仅支持字符串（≤256 字符）或布尔值。
-- **未暴露 ACP 会话选项的 Agent**：继续使用定义 `models` 的静态模型下拉；选中后以 `member.model` 保存，启动 ACP 时按定义中该模型的 `args` 追加参数；若同时设置了 `model.effort`，则追加 `--reasoning-effort <effort>`。ACP 连接指纹包含 `acpConfig`，修改后下一次轮次会重建/重启对应 ACP 进程；DSH 成员修改模型或推理强度在下一轮次生效。
+- **未暴露 ACP 会话选项的 Agent**：继续使用定义 `models` 的静态模型下拉；选中后以 `member.model` 保存，启动 ACP 时按定义中该模型的 `args` 追加参数。ACP 成员不再接受 `model.effort`（提交会返回 400）；推理强度只通过该 Agent 的 ACP 会话配置项设置（未暴露时不可选）。ACP 连接指纹包含 `acpConfig`，修改后下一次轮次会重建/重启对应 ACP 进程；DSH 成员修改模型或推理强度在下一轮次生效。
 
 ### definitions SHA-256 基线（`dataDir/definitions.sha256`）
 
@@ -176,7 +177,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 
 ### 成员可用性探测（probe）
 
-- 探测以**最小环境**运行外部 CLI（保留 `PATH`/`HOME`/`USER`/`LANG` 等，剔除模型/凭据类环境变量），**超时 15 秒**（`PROBE_TIMEOUT_MS = 15000`），有单飞/限流保护（触发限流返回 429 `PROBE_RATE_LIMITED`）。
+- probe、ACP 扫描握手与自定义 ACP 验证都以**最小环境**运行外部 CLI（保留 `PATH`/`HOME`/`USER`/`LANG`/`SystemRoot`/`PATHEXT`/登录 shell PATH 等必需项，剔除模型/凭据类环境变量与加载器注入变量）；probe **超时 15 秒**（`PROBE_TIMEOUT_MS = 15000`），有单飞/限流保护（触发限流返回 429 `PROBE_RATE_LIMITED`）；扫描 `force` 最小间隔 2 秒，ACP 配置探测并发上限 4，超限返回 429 `PROBE_RATE_LIMITED`。
 - **不验证真实登录态**（不发起 ACP `session/new`）；探测结果只说明可执行与可执行版本/认证提示。
 - 返回字段：`status`（`available` / `missing` / `not-executable` / `timeout` / `error`）、`command`、`resolvedPath?`、`version?`、`authHint?`、`durationMs`、`checkedAt`、`error?`；**不返回原始 stderr**。详细诊断只写入本地脱敏日志 `logs/probe-<definitionId>.log`。
 - 自动 probe 与手动 probe 都受 definitions 变化/损坏的暂停门控；被拒时返回 409 `DEFINITIONS_UNCONFIRMED`。
@@ -188,9 +189,9 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 - 权限三档中文为「跟随」「询问」「完全」（对应 `follow`/`ask`/`full`，与客户端 UI 标签一致），具体行为因成员类型而异：
   - DSH `follow`：不调用 `permissionPresets.set`，每轮只读显示实际 preset（`current(session)`）；`follow` 只要求能读到实际 preset，不因自定义/更宽 preset 拒绝。**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
   - DSH `ask`：使用按宿主配置解析出的 `(sandbox: workspace-write, approval: ask)` 预设（在工具管线判定需要审批时弹卡，不写死预设名）。
-  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。ACP 成员 `full` 权限档不弹审批卡（不受沙箱约束），仅自动选择 `allow_once`（允许一次）；没有 `allow_once` 时，有 `reject_once` 则按拒绝处理，否则按 fail-closed 取消（不提供 `allow_always`）；成员设置/成员卡按定义类型显示对应提示，不沿用 DSH 自动拒绝文案。
+  - DSH `full`：使用 `(sandbox: danger-full-access, approval: never)`（不弹审批、不经过审批桥；`approval: never` 表示**需审批的操作自动拒绝**，而不是自动放行，无需审批的操作直接执行）；成员设置与成员卡明确标注「无审批」。ACP 成员 `full` 权限档不弹审批卡（不受沙箱约束），优先自动选择 `allow_always`，没有时选择 `allow_once`；两者都没有时，有 `reject_once` 则按拒绝处理，否则按 fail-closed 取消；成员设置/成员卡按定义类型显示对应提示，不沿用 DSH 自动拒绝文案。
   - ACP `follow` / `ask`：在权限请求时弹审批卡（v1 两者行为相同）；**仅映射 `allow_once` / `reject_once`**，存在 `allow_once` 时才提供「允许一次」；只有 `allow_always` 时按 fail-closed 拒绝；**v1 不提供 `allow_always` / `allow-always`**；没有 `reject_once` 时「拒绝」回 `cancelled`。
-  - ACP `full`：仅自动选择 `allow_once`（允许一次）；没有 `allow_once` 时，有 `reject_once` 则按拒绝处理，否则按 fail-closed 取消；不提供 `allow_always`；并传 CLI 完全权限参数（如可用）。
+  - ACP `full`：优先自动选择 `allow_always`（`allow-always`），否则 `allow_once`（允许一次）；两者都没有时按 fail-closed 处理；并传 CLI 完全权限参数（如可用）。
 - **超时由 Hub 自实现并 fail-closed**：审批等待超时默认 5 分钟（`approvalTimeoutMs`），成员执行步骤超时默认 10 分钟（`turnTimeoutMs`，按每次 DSH/ACP 的 prompt 执行等待计，不覆盖审批等待）；两者均由 Hub 自己计时（不依赖宿主超时）。无 UI 期间审批保持 pending（下次打开可见），超时后按 fail-closed 处理（审批拒绝/取消）；执行步骤超时按取消处理并如实呈现超时，不伪造结论。
 - DSH sandbox 只限制写（workspace 与 `/tmp`），不限制读：成员可以读本机其他可读文件，包括 `$DSH_HOME` 下的配置。ACP 子进程以当前用户完整权限运行，不受 DSH sandbox 约束，并继承 `process.env`（可能含凭据类环境变量）。需要强隔离请使用容器或独立用户（v1 不做）。
 - 成员家目录（`SOUL.md` / `AGENTS.md` / `MEMORY.md`）由用户/宿主维护；v1 不提供面板内读写 API/UI，成员设置只显示并复制路径，用户手动编辑文件、下一轮生效。系统提示约定成员不写家目录，但该约定不是隔离：DSH 的 `workspace-write` / `read-only` 成员在沙箱层面写不了该路径，`full` 档、`follow` 实际更宽 preset 以及 ACP 子进程（完整用户权限）都可以写。
@@ -314,7 +315,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 - **未验证项/发布门禁**：移除对照未做（按未验证处理，v1 不补测）；`kill -9` 后 ACP 存活/启动对账已真实 DSH 验证覆盖；Kimi 未登录流程已真实 Kimi 验证覆盖；升级/迁移（升级 1.0.1、回滚 1.0.0、卸载/重装）已在本地 `file:`/profile 冒烟验证。发布元数据（`files`/`exports`/`dsh.bundle`/`dsh.client`/`locale`/`icon`/`repository`/`homepage` 等）已补齐，`npm pack --dry-run` 与本地 `file:` 安装/升级/回滚冒烟已完成；正式 `npm publish` 另行授权。
 - 入口是侧栏一级「Agent Hub」+ 主区独立面板，不挂进左侧工作区树。
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需在宿主启用 worktree 服务（DSH 0.3.0-rc.4 默认未启用；可在 Web/Desktop 插件页面 → 官方分组启用「变更请求与工作树」组合包 `@deepseek-ai/dsh-experimental-forge-bundle`，或在 profile patch 中挂载 `@deepseek-ai/dsh-experimental-worktree`；插件不自动修改宿主 profile），未启用时拒绝并提示；不依赖 bundle 的 DSH 并行兜底归 v1.1。
-- ACP 成员的「跟随」与「询问」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型、ACP 会话选项或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
+- ACP 成员的「跟随」与「询问」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；`follow`/`ask` 不提供 `allow_always`/`allow-always`，`full` 档优先自动选 `allow_always`；修改 DSH 模型/推理强度、ACP 会话选项或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
 - ACP 成员 stdout 单行（单条 JSON-RPC 帧）上限 16 MiB；超出时断开该成员连接并终止其进程（按成员失败处理，不无界缓存）。
 - **讨论轮 v1 不禁写工具**：仅提示成员优先只读并记录限制，成员排序/确认弹窗/讨论轮工具禁用归 v1.1。
 - DSH 成员「跟随」不改会话 preset，成员设置显示会话当前实际 preset 及实际生效的审批模式（实际为 `approval: never` 时标注「无审批」）；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。
