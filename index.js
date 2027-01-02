@@ -15,6 +15,7 @@ import { AcpDetection } from './lib/acp-agents.js'
 import { ProbeManager } from './lib/probe.js'
 import { HubRuntime } from './lib/runtime.js'
 import { HubStore } from './lib/store.js'
+import { readDshModelCatalog } from './lib/models.js'
 
 export const name = 'dsh-plugin-agent-hub'
 export const inject = ['webServer']
@@ -87,8 +88,18 @@ export async function apply(ctx, rawConfig) {
     const probe = new ProbeManager({ log: serviceLog })
     const acpDetector = new AcpDetection({ log: serviceLog })
     const handoff = new HandoffService({ store, getService, config, log: serviceLog })
-    const http = new HubHttp({ store, definitions, probe, handoff, acpDetector, config, log: serviceLog })
     let runtime = null
+    const http = new HubHttp({
+      store,
+      definitions,
+      probe,
+      handoff,
+      acpDetector,
+      config,
+      log: serviceLog,
+      getModelCatalog: () => readDshModelCatalog(ctx),
+      getRuntime: () => runtime,
+    })
     if (!store.locked) {
       runtime = new HubRuntime({ ctx, store, config, log: serviceLog, definitions })
       store.runtime = runtime

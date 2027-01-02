@@ -20,7 +20,7 @@ DeepSeek Harness（DSH）插件，包名 `dsh-plugin-agent-hub`。以**工作区
 v1 交付房间视图；成员定义/权限/调度隔离/handoff/人格记忆按可复用模块组织，不承诺独立于房间的对外 API 或独立视图。
 
 - 工作区级房间：一个工作区可以有多个房间，房间不隶属任何会话
-- 成员：DSH 内置成员 + 外部 ACP 成员（MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI、Kimi Code 等），支持同类型多实例；成员模型可选（视 DSH 内置成员或 ACP agent 自身能力）
+- 成员：DSH 内置成员 + 外部 ACP 成员（MiniMax Code、ZCode、Qoder、TRAE CLI、Doubao CLI、Kimi Code 等），支持同类型多实例；成员模型与推理强度可选（DSH 内置成员使用 DSH 实时模型目录与推理强度；ACP 成员优先使用 ACP 会话配置项，未暴露时回退定义的静态模型列表）
 - 每个成员独立的权限档：「跟随」/「询问」/「完全」（对应 `follow` / `ask` / `full`，与客户端 UI 标签一致；具体行为因成员类型而异，见「安全须知」）
 - 执行模式：serial（默认，工作区级锁）/ parallel（每个执行成员独立 worktree；worktree 名与分支名统一为 `agent-hub/<roomId>/<memberId>-<turnSeq>`）；队列中的轮次显示等待原因（`waitingOn`）与位置（`position`），可取消排队
 - 结论 handoff 到已有/新建会话（目标仅限同一工作区、未归档、非 subagent/side 的会话）：只向目标会话追加一条 user 消息，不自动分派/接力/team 执行
@@ -159,6 +159,12 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 - DSH 设置 → Agent Hub 首次打开自动扫描一次，可点「重新扫描」绕过结果缓存；只有在 `definitions` 完整性未暂停且定义 id 尚不存在时才可导入。导入会把该 Agent（候选命令与参数）追加为一条 `acp` 定义，原子更新 `definitions.json` 与 `definitions.sha256`，并刷新定义列表。
 - 「新增自定义 ACP」入口位于设置 → Agent Hub → 成员定义区。填写显示名、标识、命令、参数（每行一个，可选登录提示/描述）后提交；服务端用登录 shell PATH 解析命令并执行一次真实 `initialize` 握手，成功才写入定义（保存解析后的绝对路径，避免之后运行时依赖同一 PATH），失败返回错误且不落盘。通过登录 shell PATH 找到的其它 ACP 定义在导入时同样保存解析后的绝对路径。
 - API：`POST /agent-hub/api/acp-agents/discover`（body 可选 `force: true`）返回 `{ scannedAt, agents: [{ id, displayName, command, resolvedPath, protocolVersion, version?, authHint?, existing, canImport, ... }] }`；`POST /agent-hub/api/acp-agents/import`（body `{ agentId }`）重新验证后导入，返回 `{ definition, integrity }`。已有 id 返回 400，未安装或握手失败返回 404，完整性暂停返回 409 `DEFINITIONS_UNCONFIRMED`，锁冲突返回 409 `LOCKED`。`POST /agent-hub/api/definitions`（body `{ id, displayName, description?, acp: { command, args?, authHint? } }`）用于新增自定义 ACP 定义；命令/参数非法返回 400 `VALIDATION_ERROR`，命令找不到返回 400 `ACP_COMMAND_NOT_FOUND`，握手失败返回 400 `ACP_HANDSHAKE_FAILED`，重复 id 返回 400，完整性暂停返回 409 `DEFINITIONS_UNCONFIRMED`。
+
+### 成员模型与推理强度
+
+- **DSH 成员**：成员弹窗的模型与推理强度选项来自 `GET /agent-hub/api/models`（实时读取 DSH 的 `llm.listProviders` / `listModels` / `resolveModelInfo`，包含每个模型的 `reasoning.efforts` 与 `reasoning.defaultEffort`）。可选择「使用 DSH 默认模型」或具体模型；多 provider 提供同名模型时保存 `model.provider`，单选模型会按目录自动补齐 provider。`member.model` 形如 `{ id, provider?, effort? }`。服务端按实时目录校验：模型不存在、provider 不匹配、不支持的 effort 或不指定 provider 的同名模型返回 400 `VALIDATION_ERROR`，模型目录不可用返回 503 `SERVICE_UNAVAILABLE`；将 `model` 置为 `null` 可清除成员模型（回到 DSH 默认模型）。
+- **ACP 成员**：成员弹窗调用 `POST /agent-hub/api/rooms/:roomId/acp-config-options`（body `{ definitionId }`），服务端通过一次真实 ACP `session/new` 读取 `configOptions`，返回可展示的 select/boolean 选项；面板展示 `model` 与 `thought_level`（或推理/effort 相关的 select 项），选择结果保存在 `member.acpConfig`。启动或恢复 ACP 会话时依次调用 `session/set_config_option` 应用；不支持的配置项、非法取值或设置失败会作为成员启动失败返回。成员弹窗中 `acpConfig` 仅对 ACP 成员有效（DSH 成员提交返回 400），设为 `null` 或 `{}` 会清空；最多 64 项，键须匹配 `^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$`，值仅支持字符串（≤256 字符）或布尔值。
+- **未暴露 ACP 会话选项的 Agent**：继续使用定义 `models` 的静态模型下拉；选中后以 `member.model` 保存，启动 ACP 时按定义中该模型的 `args` 追加参数；若同时设置了 `model.effort`，则追加 `--reasoning-effort <effort>`。ACP 连接指纹包含 `acpConfig`，修改后下一次轮次会重建/重启对应 ACP 进程；DSH 成员修改模型或推理强度在下一轮次生效。
 
 ### definitions SHA-256 基线（`dataDir/definitions.sha256`）
 
@@ -308,7 +314,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
 - **未验证项/发布门禁**：移除对照未做（按未验证处理，v1 不补测）；`kill -9` 后 ACP 存活/启动对账已真实 DSH 验证覆盖；Kimi 未登录流程已真实 Kimi 验证覆盖；升级/迁移（升级 1.0.1、回滚 1.0.0、卸载/重装）已在本地 `file:`/profile 冒烟验证。发布元数据（`files`/`exports`/`dsh.bundle`/`dsh.client`/`locale`/`icon`/`repository`/`homepage` 等）已补齐，`npm pack --dry-run` 与本地 `file:` 安装/升级/回滚冒烟已完成；正式 `npm publish` 另行授权。
 - 入口是侧栏一级「Agent Hub」+ 主区独立面板，不挂进左侧工作区树。
 - 串行锁是工作区级的（默认所有房间共用同一工作区锁）；`parallel` 各成员在独立 worktree 执行，不自动合并，只给分支与 `git diff --stat` 摘要；插件不主动删除 worktree/分支（DSH 宿主在成员会话归档时按默认策略回收干净未引用 worktree，分支保留；ACP worktree 失败/取消时由 Host 清理），其余失败/取消/重启遗留与删除房间/工作区时列出人工清理项（启动时重算，不自动删）；worktree 未启用/非 git 成员不执行，未执行成员状态 `error` 并在 `lastError` 给出安全化原因（轮次汇总列出）；受控清理归 v1.1。DSH 成员的 parallel 需在宿主启用 worktree 服务（DSH 0.3.0-rc.4 默认未启用；可在 Web/Desktop 插件页面 → 官方分组启用「变更请求与工作树」组合包 `@deepseek-ai/dsh-experimental-forge-bundle`，或在 profile patch 中挂载 `@deepseek-ai/dsh-experimental-worktree`；插件不自动修改宿主 profile），未启用时拒绝并提示；不依赖 bundle 的 DSH 并行兜底归 v1.1。
-- ACP 成员的「跟随」与「询问」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
+- ACP 成员的「跟随」与「询问」行为相同（权限请求都弹审批卡，权限细节见「安全须知」）；v1 不提供 `allow_always`/`allow-always`；修改模型、ACP 会话选项或权限档需要重启对应 ACP 进程（下一次轮次自动完成）。
 - ACP 成员 stdout 单行（单条 JSON-RPC 帧）上限 16 MiB；超出时断开该成员连接并终止其进程（按成员失败处理，不无界缓存）。
 - **讨论轮 v1 不禁写工具**：仅提示成员优先只读并记录限制，成员排序/确认弹窗/讨论轮工具禁用归 v1.1。
 - DSH 成员「跟随」不改会话 preset，成员设置显示会话当前实际 preset 及实际生效的审批模式（实际为 `approval: never` 时标注「无审批」）；**v1 只读展示，不自动纠正**（自动纠正归 v1.1）。

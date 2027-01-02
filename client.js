@@ -177,6 +177,12 @@ window.__ModuleLoader__.load({
         model: '模型',
         defaultModel: '默认（继承设置）',
         dshDefaultModel: '使用 DSH 默认模型',
+        reasoning: '推理强度',
+        effortDefault: '默认',
+        modelCatalogLoading: '正在读取 DSH 模型目录…',
+        modelCatalogFailed: '无法读取 DSH 模型目录：{message}',
+        acpConfigLoading: '正在读取 ACP 会话选项…',
+        acpConfigFailed: '无法读取 ACP 会话选项：{message}',
         permissionTier: '权限档',
         appliedPreset: '实际 preset',
         tier_follow: '跟随',
@@ -468,6 +474,12 @@ window.__ModuleLoader__.load({
         model: 'Model',
         defaultModel: 'Default (inherit setting)',
         dshDefaultModel: 'Use DSH default model',
+        reasoning: 'Reasoning effort',
+        effortDefault: 'Default',
+        modelCatalogLoading: 'Loading DSH model catalog…',
+        modelCatalogFailed: 'Could not load DSH model catalog: {message}',
+        acpConfigLoading: 'Loading ACP session options…',
+        acpConfigFailed: 'Could not load ACP session options: {message}',
         permissionTier: 'Permission tier',
         appliedPreset: 'Applied preset',
         tier_follow: 'Follow',
@@ -1196,6 +1208,51 @@ window.__ModuleLoader__.load({
       return mapped && mapped !== key ? mapped : (tier || '')
     }
 
+    function dshSelectionKey(kind, provider, id) {
+      return JSON.stringify([kind, provider || '', id])
+    }
+
+    function dshCatalogEntries(catalog) {
+      const entries = []
+      const groups = catalog && Array.isArray(catalog.groups) ? catalog.groups : []
+      for (const group of groups) {
+        if (!group || typeof group.id !== 'string' || !Array.isArray(group.models)) continue
+        for (const model of group.models) {
+          if (!model || typeof model.id !== 'string') continue
+          entries.push({
+            key: dshSelectionKey('model', group.id, model.id),
+            provider: group.id,
+            providerName: typeof group.name === 'string' && group.name ? group.name : group.id,
+            model: model,
+          })
+        }
+      }
+      return entries
+    }
+
+    function parseDshSelectionKey(value) {
+      try {
+        const parsed = JSON.parse(value)
+        if (Array.isArray(parsed) && parsed.length === 3
+          && typeof parsed[0] === 'string' && typeof parsed[1] === 'string' && typeof parsed[2] === 'string') {
+          return { kind: parsed[0], provider: parsed[1], id: parsed[2] }
+        }
+      } catch { /* ignore malformed selection key */ }
+      return null
+    }
+
+    function isAcpModelOption(option) {
+      if (!option || option.type !== 'select') return false
+      const category = typeof option.category === 'string' ? option.category.toLowerCase() : ''
+      return category === 'model' || /^model$/i.test(option.id)
+    }
+
+    function isAcpEffortOption(option) {
+      if (!option || option.type !== 'select') return false
+      const category = typeof option.category === 'string' ? option.category.toLowerCase() : ''
+      return category === 'thought_level' || /^(?:reasoning[_-]?effort|reasoning|effort|thought[_-]?level)$/i.test(option.id)
+    }
+
     function cleanupStatusText(t, status) {
       if (!status) return ''
       const key = 'cleanupStatus_' + status
@@ -1212,23 +1269,167 @@ window.__ModuleLoader__.load({
       const [definitionId, setDefinitionId] = useState(initialDefId)
       const def = definitions.find(function (item) { return item.id === definitionId }) || null
       const isAcp = (def ? def.type : (isEdit ? dialog.member.definitionType : undefined)) === 'acp'
+      const roomId = dialog.roomId || null
+      const initialModel = isEdit && dialog.member.model ? dialog.member.model : null
       const [name, setName] = useState(isEdit ? dialog.member.name : '')
       const [roleTag, setRoleTag] = useState(isEdit ? (dialog.member.roleTag || '') : '')
       const [tier, setTier] = useState(isEdit ? dialog.member.permissionTier : (def && def.defaultTier ? def.defaultTier : DEFAULT_PERMISSION_TIER))
-      const [modelId, setModelId] = useState(isEdit && dialog.member.model ? dialog.member.model.id : '')
+      const [staticModelId, setStaticModelId] = useState(initialModel ? initialModel.id : '')
+      const [dshModelKey, setDshModelKey] = useState(function () {
+        return initialModel ? dshSelectionKey('current', initialModel.provider, initialModel.id) : ''
+      })
+      const [effort, setEffort] = useState(initialModel && initialModel.effort ? initialModel.effort : '')
+      const [acpConfig, setAcpConfig] = useState(function () {
+        const raw = isEdit && dialog.member.acpConfig && typeof dialog.member.acpConfig === 'object' && !Array.isArray(dialog.member.acpConfig)
+          ? dialog.member.acpConfig
+          : null
+        return raw ? Object.assign({}, raw) : {}
+      })
       const [persona, setPersona] = useState(isEdit ? (dialog.member.personaOverride || '') : '')
+      const [modelCatalog, setModelCatalog] = useState(null)
+      const [modelCatalogState, setModelCatalogState] = useState('idle')
+      const [modelCatalogError, setModelCatalogError] = useState('')
+      const [acpOptions, setAcpOptions] = useState([])
+      const [acpOptionsState, setAcpOptionsState] = useState('idle')
+      const [acpOptionsError, setAcpOptionsError] = useState('')
+      const resolveDshInitial = useRef(!!initialModel)
 
       useEffect(function () {
         if (isEdit) return
         const next = definitions.find(function (item) { return item.id === definitionId }) || null
         setTier(next && next.defaultTier ? next.defaultTier : DEFAULT_PERMISSION_TIER)
-        setModelId('')
+        setStaticModelId('')
+        setDshModelKey('')
+        setEffort('')
+        setAcpConfig({})
+        setModelCatalog(null)
+        setModelCatalogState('idle')
+        setModelCatalogError('')
+        setAcpOptions([])
+        setAcpOptionsState('idle')
+        setAcpOptionsError('')
       }, [definitionId])
+
+      useEffect(function () {
+        if (isAcp || !def || def.type !== 'dsh') return
+        let cancelled = false
+        setModelCatalog(null)
+        setModelCatalogState('loading')
+        setModelCatalogError('')
+        apiCall('GET', '/models').then(function (data) {
+          if (cancelled) return
+          setModelCatalog(data && typeof data === 'object' ? data : { groups: [] })
+          setModelCatalogState('ready')
+        }).catch(function (error) {
+          if (cancelled) return
+          setModelCatalogError(error && error.message ? error.message : String(error || ''))
+          setModelCatalogState('error')
+        })
+        return function () { cancelled = true }
+      }, [definitionId, isAcp])
+
+      useEffect(function () {
+        if (!isAcp || !def || !roomId) return
+        let cancelled = false
+        setAcpOptions([])
+        setAcpOptionsState('loading')
+        setAcpOptionsError('')
+        apiCall('POST', '/rooms/' + encodeURIComponent(roomId) + '/acp-config-options', { definitionId: def.id }).then(function (data) {
+          if (cancelled) return
+          setAcpOptions(data && Array.isArray(data.options) ? data.options : [])
+          setAcpOptionsState('ready')
+        }).catch(function (error) {
+          if (cancelled) return
+          setAcpOptionsError(error && error.message ? error.message : String(error || ''))
+          setAcpOptionsState('error')
+        })
+        return function () { cancelled = true }
+      }, [definitionId, isAcp, roomId])
+
+      const catalogModels = dshCatalogEntries(modelCatalog)
+      const selectedDshEntry = dshModelKey
+        ? (catalogModels.find(function (item) { return item.key === dshModelKey }) || null)
+        : null
+      const dshEfforts = selectedDshEntry && selectedDshEntry.model.reasoning && Array.isArray(selectedDshEntry.model.reasoning.efforts)
+        ? selectedDshEntry.model.reasoning.efforts
+        : []
+
+      useEffect(function () {
+        if (isAcp || modelCatalogState !== 'ready' || !resolveDshInitial.current || !dshModelKey) return
+        resolveDshInitial.current = false
+        const parsed = parseDshSelectionKey(dshModelKey)
+        if (!parsed || parsed.kind !== 'current') return
+        const entries = dshCatalogEntries(modelCatalog)
+        let target = null
+        if (parsed.provider) {
+          target = entries.find(function (item) { return item.provider === parsed.provider && item.model.id === parsed.id }) || null
+        } else {
+          const matches = entries.filter(function (item) { return item.model.id === parsed.id })
+          const defaultProvider = modelCatalog && modelCatalog.default && typeof modelCatalog.default.provider === 'string'
+            ? modelCatalog.default.provider
+            : ''
+          target = matches.find(function (item) { return item.provider === defaultProvider }) || matches[0] || null
+        }
+        if (target) setDshModelKey(target.key)
+      }, [dshModelKey, isAcp, modelCatalog, modelCatalogState])
 
       const tiers = def && Array.isArray(def.supportedTiers) && def.supportedTiers.length > 0 ? def.supportedTiers : PERMISSION_TIERS
       const models = (def && Array.isArray(def.models) ? def.models : []).slice()
       if (isEdit && dialog.member.model && !models.some(function (item) { return item.id === dialog.member.model.id })) {
         models.push(dialog.member.model)
+      }
+      const configModelOption = isAcp ? (acpOptions.find(isAcpModelOption) || null) : null
+      const configEffortOption = isAcp
+        ? (acpOptions.find(function (item) { return item !== configModelOption && isAcpEffortOption(item) }) || null)
+        : null
+
+      function updateAcpConfigOption(optionId, value) {
+        setAcpConfig(function (previous) {
+          const next = Object.assign({}, previous)
+          next[optionId] = value
+          return next
+        })
+      }
+
+      function selectDshModel(nextKey) {
+        setDshModelKey(nextKey)
+        const entry = dshCatalogEntries(modelCatalog).find(function (item) { return item.key === nextKey }) || null
+        const reasoning = entry && entry.model.reasoning && typeof entry.model.reasoning === 'object' ? entry.model.reasoning : null
+        if (reasoning && typeof reasoning.defaultEffort === 'string' && reasoning.defaultEffort) setEffort(reasoning.defaultEffort)
+        else setEffort('')
+      }
+
+      function dshModelPayload() {
+        if (!dshModelKey) return null
+        const entry = catalogModels.find(function (item) { return item.key === dshModelKey }) || null
+        if (entry) {
+          const model = { id: entry.model.id, provider: entry.provider }
+          if (effort) model.effort = effort
+          return model
+        }
+        return initialModel ? Object.assign({}, initialModel) : null
+      }
+
+      function staticAcpModelPayload() {
+        if (!staticModelId) return null
+        if (isEdit && initialModel && staticModelId === initialModel.id) return Object.assign({}, initialModel)
+        return { id: staticModelId }
+      }
+
+      function renderConfigSelect(option, testId) {
+        const current = Object.prototype.hasOwnProperty.call(acpConfig, option.id) ? acpConfig[option.id] : option.currentValue
+        const items = (Array.isArray(option.options) ? option.options : []).slice()
+        if (current !== undefined && !items.some(function (item) { return item.value === current })) {
+          items.push({ value: current, name: String(current) })
+        }
+        return h('select', {
+          value: current === undefined ? '' : current,
+          style: STYLES.input,
+          'data-testid': testId,
+          onChange: function (event) { updateAcpConfigOption(option.id, event.target.value) },
+        }, items.map(function (item) {
+          return h('option', { key: String(item.value), value: item.value }, item.name || String(item.value))
+        }))
       }
 
       function submit() {
@@ -1240,16 +1441,107 @@ window.__ModuleLoader__.load({
           const payload = { definitionId: def.id, permissionTier: tier }
           if (trimmedName) payload.name = trimmedName
           if (trimmedRole) payload.roleTag = trimmedRole
-          if (modelId) payload.model = { id: modelId }
+          if (isAcp) {
+            if (!configModelOption) {
+              const model = staticAcpModelPayload()
+              if (model) payload.model = model
+            }
+            if (Object.keys(acpConfig).length > 0) payload.acpConfig = acpConfig
+          } else {
+            const model = dshModelPayload()
+            if (model) payload.model = model
+          }
           if (trimmedPersona) payload.personaOverride = trimmedPersona
           onDone(payload)
           return
         }
-        const payload = { permissionTier: tier, model: modelId ? { id: modelId } : null }
+        const payload = { permissionTier: tier }
+        if (isAcp) {
+          if (!configModelOption) payload.model = staticAcpModelPayload()
+          if (Object.keys(acpConfig).length > 0) payload.acpConfig = acpConfig
+        } else {
+          payload.model = dshModelPayload()
+        }
         if (trimmedName) payload.name = trimmedName
         if (trimmedRole) payload.roleTag = trimmedRole
         if (trimmedPersona) payload.personaOverride = trimmedPersona
         onDone(payload)
+      }
+
+      const hintStyle = { fontSize: 11, color: COLORS.tertiary }
+      const modelCatalogHint = !isAcp && modelCatalogState === 'loading'
+        ? h('div', { style: hintStyle, 'data-testid': 'model-catalog-loading' }, t('modelCatalogLoading'))
+        : (!isAcp && modelCatalogState === 'error'
+          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'model-catalog-error' },
+            T('modelCatalogFailed', { message: modelCatalogError }))
+          : null)
+      const acpOptionsHint = isAcp && acpOptionsState === 'loading'
+        ? h('div', { style: hintStyle, 'data-testid': 'acp-config-loading' }, t('acpConfigLoading'))
+        : (isAcp && acpOptionsState === 'error'
+          ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'acp-config-error' },
+            T('acpConfigFailed', { message: acpOptionsError }))
+          : null)
+
+      let modelField = null
+      if (!isAcp) {
+        modelField = h('div', { style: STYLES.col },
+          h('div', { style: STYLES.label }, t('model')),
+          h('select', {
+            value: dshModelKey,
+            style: STYLES.input,
+            'data-testid': 'member-model',
+            onChange: function (event) { selectDshModel(event.target.value) },
+          },
+            h('option', { value: '' }, t('dshDefaultModel')),
+            catalogModels.map(function (item) {
+              return h('option', { key: item.key, value: item.key },
+                item.providerName + ' / ' + (item.model.name || item.model.id))
+            }),
+            dshModelKey && !selectedDshEntry
+              ? h('option', { key: dshModelKey, value: dshModelKey }, initialModel ? initialModel.id : dshModelKey)
+              : null))
+      } else if (configModelOption) {
+        modelField = h('div', { style: STYLES.col },
+          h('div', { style: STYLES.label }, t('model')),
+          renderConfigSelect(configModelOption, 'member-model'))
+      } else if (acpOptionsState !== 'loading') {
+        modelField = h('div', { style: STYLES.col },
+          h('div', { style: STYLES.label }, t('model')),
+          h('select', {
+            value: staticModelId,
+            style: STYLES.input,
+            'data-testid': 'member-model',
+            onChange: function (event) { setStaticModelId(event.target.value) },
+          },
+            h('option', { value: '' }, t('defaultModel')),
+            models.map(function (item) {
+              return h('option', { key: item.id, value: item.id }, item.label || item.id)
+            })))
+      }
+
+      let effortField = null
+      if (!isAcp) {
+        if (selectedDshEntry && dshEfforts.length > 0) {
+          effortField = h('div', { style: STYLES.col },
+            h('div', { style: STYLES.label }, t('reasoning')),
+            h('select', {
+              value: effort,
+              style: STYLES.input,
+              'data-testid': 'member-effort',
+              onChange: function (event) { setEffort(event.target.value) },
+            },
+              h('option', { value: '' }, t('effortDefault')),
+              dshEfforts.map(function (item) {
+                return h('option', { key: item.id, value: item.id }, item.name || item.id)
+              }),
+              effort && !dshEfforts.some(function (item) { return item.id === effort })
+                ? h('option', { key: effort, value: effort }, effort)
+                : null))
+        }
+      } else if (configEffortOption) {
+        effortField = h('div', { style: STYLES.col },
+          h('div', { style: STYLES.label }, t('reasoning')),
+          renderConfigSelect(configEffortOption, 'member-effort'))
       }
 
       return h(Modal, {
@@ -1283,11 +1575,10 @@ window.__ModuleLoader__.load({
           tiers.map(function (item) { return h('option', { key: item, value: item }, tierLabel(t, item)) })),
         (tier === 'full' || (isEdit && tier === dialog.member.permissionTier && dialog.member.appliedApproval === 'never'))
           ? h('div', { style: { fontSize: 11, color: COLORS.warn, whiteSpace: 'pre-wrap' }, 'data-testid': 'dialog-no-approval' }, isAcp ? t('noApprovalAcpFullNotice') : t('noApprovalNotice')) : null),
-      h('div', { style: STYLES.col },
-        h('div', { style: STYLES.label }, t('model')),
-        h('select', { value: modelId, style: STYLES.input, onChange: function (event) { setModelId(event.target.value) } },
-          h('option', { value: '' }, models.length > 0 ? t('defaultModel') : (def && def.type === 'dsh' ? t('dshDefaultModel') : t('defaultModel'))),
-          models.map(function (item) { return h('option', { key: item.id, value: item.id }, item.label || item.id) }))),
+      modelField,
+      modelCatalogHint,
+      effortField,
+      acpOptionsHint,
       h('div', { style: STYLES.col },
         h('div', { style: STYLES.label }, t('personaOverride')),
         h('textarea', {
@@ -2396,7 +2687,7 @@ window.__ModuleLoader__.load({
       }
       async function addMemberAction() {
         if (!roomId || !canWrite) return
-        const values = await ask({ type: 'member', mode: 'add', definitions: definitions })
+        const values = await ask({ type: 'member', mode: 'add', definitions: definitions, roomId: roomId })
         if (!values) return
         const attempt = function () {
           const payload = Object.assign({}, values, { requestId: newId() })
@@ -2424,7 +2715,7 @@ window.__ModuleLoader__.load({
       }
       async function editMemberAction(member) {
         if (!roomId || !canWrite) return
-        const values = await ask({ type: 'member', mode: 'edit', member: member, definitions: definitions })
+        const values = await ask({ type: 'member', mode: 'edit', member: member, definitions: definitions, roomId: roomId })
         if (!values) return
         const attempt = function () {
           return apiCall('PATCH', '/rooms/' + pathId(roomId) + '/members/' + pathId(member.id), values)

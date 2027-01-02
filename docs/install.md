@@ -89,7 +89,7 @@ Desktop 使用独立的 `desktop` profile，而且不会继承登录 shell 的 `
 1. 在 DSH 中创建或选择一个工作区（DSH 称 Workspace）。
 2. 侧栏点「Agent Hub」，在顶部选择工作区；没有工作区时按提示先去创建工作区。
 3. 点「新建房间」为工作区创建房间；一个工作区可建多个房间。选中房间后可在房间行右侧重命名或删除。
-4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在 DSH 设置 → Agent Hub 中扫描本机 ACP Agent 并显式导入为新定义，也可在「新增自定义 ACP」中填写命令/参数并经真实握手验证后新增；POSIX 上命令按登录 shell PATH 解析并保存绝对路径）。添加后首次发言才启动成员。
+4. 添加成员：DSH 内置成员直接选；外部成员先在终端完成登录，再选定义（可在 DSH 设置 → Agent Hub 中扫描本机 ACP Agent 并显式导入为新定义，也可在「新增自定义 ACP」中填写命令/参数并经真实握手验证后新增；POSIX 上命令按登录 shell PATH 解析并保存绝对路径）。添加成员时可选择模型与推理强度：DSH 成员使用实时模型目录；ACP 成员先探测 ACP 会话配置项（如模型、推理等级），未暴露时回退定义的静态模型列表。添加后首次发言才启动成员。
 5. **首次启用某个 ACP 定义、ACP 成员权限档新增即为 `full` 或首次切到 `full`、首次切到 `parallel` 前需先确认风险**：`riskConfirmations: { acp: definitionId[], acpFull: definitionId[], parallel: boolean }`（ACP 与 acp-full 均按 definitionId 独立确认；添加 full ACP 成员同样需 `acp-full` 确认），通过 UI 确认，或独立 API `POST /agent-hub/api/rooms/:roomId/risk-confirmations` 记录；房间 `PATCH` 不能写 `riskConfirmations`；`POST /agent-hub/api/rooms` 固定初始化 `{ acp: [], acpFull: [], parallel: false }`，其 `executionMode` 为 `parallel` 且未确认时返回 409 `RISK_CONFIRMATION_REQUIRED`；`PATCH` 可改 `executionMode`（未确认 `parallel` 返回 409，切回 `serial` 清 `parallel` 确认），从 `parallel` 切回 `serial` 后 `parallel` 确认失效，再开启需重新确认。
 6. 发消息讨论：`@成员` 指定发言者；不 `@` 时全员按成员列表顺序发言。**「发送」发送的是讨论消息（固定串行，不开启并行 worktree 执行）；「执行」才按房间的串行/并行设置运行任务轮次。**
 7. 需要成员动手时点「执行」并选目标与模式；执行前展示最近用户消息文本，可编辑（记录 `taskText`/`taskSource`）。
