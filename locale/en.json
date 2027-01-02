@@ -230,7 +230,7 @@
   "queuedTurns": "Queued turns",
   "cancelQueued": "Cancel queued",
   "retryTurn": "Retry turn",
-  "retryTurnHint": "Reuse original targets/mode/task text",
+  "retryTurnHint": "Reuse original targets and task text in the current room mode",
   "retriedTurnBadge": "Retry",
   "retriedFailedTurn": "Retried successfully",
   "failedTitle": "Failed/cancelled turn",

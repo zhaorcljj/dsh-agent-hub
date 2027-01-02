@@ -234,6 +234,22 @@ setInterval(() => {}, 1000)
     const slowLoginPath = await resolveLoginShellPath({ ...env, SHELL: slowShell }, { timeoutMs: 200 })
     const slowElapsed = Date.now() - slowStarted
     check('resolveLoginShellPath times out and falls back', slowLoginPath === '' && slowElapsed < 2000, { slowLoginPath, slowElapsed })
+    let loginLookupCalls = 0
+    const failingLogin = new AcpDetection({
+      catalog: loginCatalog, env: shellEnv, cwd: root, loginShell: true,
+      loginPathResolver: async () => { loginLookupCalls += 1; return '' },
+    })
+    await failingLogin.discoveryPath()
+    await failingLogin.discoveryPath()
+    check('failed login shell lookup is cached instead of respawning every call', loginLookupCalls === 1, loginLookupCalls)
+    const retryingLogin = new AcpDetection({
+      catalog: loginCatalog, env: shellEnv, cwd: root, loginShell: true,
+      loginPathRetryMs: 0,
+      loginPathResolver: async () => { loginLookupCalls += 1; return '' },
+    })
+    await retryingLogin.discoveryPath()
+    await retryingLogin.discoveryPath()
+    check('failed login shell lookup retries after its cooldown', loginLookupCalls === 3, loginLookupCalls)
     const noLoginDetection = new AcpDetection({
       catalog: loginCatalog, env: shellEnv, cwd: root, loginShell: false, timeoutMs: 1200,
     })

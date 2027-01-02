@@ -114,7 +114,7 @@ Desktop（Linux：**已用自构建 0.3.0-rc.4 AppImage 验证通过（2026-12-2
   - 定义里的 `authHint`（登录提示）会在 owner 认证后的 UI/API 中展示，只写“请在终端登录”这类提示，不要写 token/凭据；它同时明文保存在 `definitions.json`。
   - `models[].args` 会持久化在 `definitions.json` 并在 definitions API/UI 返回（脱敏只掩码 `acp.env` 的值）；如果 CLI 需要敏感参数（如密钥/token），不要写进 `models[].args` 或 `acp.args`，改用 CLI 自身配置或环境变量，且不要提交到公开仓库/工单/截图。
   - `acp.env` 磁盘明文保存，接口/UI 输出时掩码为 `***`；仍建议不要写入不必要的凭据。
-  - 定义加载时对 `acp.env` 做键名校验（需为合法环境变量名）并拒绝加载器/运行时注入类变量（如 `LD_*`、`DYLD_*`、`NODE_OPTIONS`、`PYTHON*`、`GIT_*`、`BASH_ENV`、`PATH`、`HOME`、`SHELL` 等）；`acp.args`/`models[].args`/`permissionArgs.full` 有数量与长度上限，超限项会被忽略。
+  - 定义加载时对 `acp.env` 做键名校验（需为合法环境变量名）并拒绝加载器/运行时注入类变量（如 `LD_*`、`DYLD_*`、`NODE_OPTIONS`、`PYTHON*`、`GIT_*`、`BASH_ENV`、`PATH`、`HOME`、`SHELL` 等）；被拒绝或超长的键值在加载/保存时静默忽略且不会报错，旧定义若依赖这些变量需要改用 CLI 自身配置；`acp.args`/`models[].args`/`permissionArgs.full` 有数量与长度上限，超限项会被忽略。
   - 数据目录与日志不加密；日志会尽量脱敏但不保证覆盖全部敏感信息。备份/分享日志前先审阅。
 
 ## 使用流程

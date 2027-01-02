@@ -373,7 +373,7 @@ window.__ModuleLoader__.load({
         queuedTurns: '排队中的轮次',
         cancelQueued: '取消排队',
         retryTurn: '重试执行轮',
-        retryTurnHint: '复用原目标/模式/任务文本',
+        retryTurnHint: '复用原目标与任务文本，按房间当前模式执行',
         retriedTurnBadge: '重试',
         retriedFailedTurn: '已重试成功',
         failedTitle: '执行失败/取消',
@@ -670,7 +670,7 @@ window.__ModuleLoader__.load({
         queuedTurns: 'Queued turns',
         cancelQueued: 'Cancel queued',
         retryTurn: 'Retry turn',
-        retryTurnHint: 'Reuse original targets/mode/task text',
+        retryTurnHint: 'Reuse original targets and task text in the current room mode',
         retriedTurnBadge: 'Retry',
         retriedFailedTurn: 'Retried successfully',
         failedTitle: 'Failed/cancelled turn',
@@ -1434,7 +1434,7 @@ window.__ModuleLoader__.load({
         const explicit = Object.prototype.hasOwnProperty.call(acpConfig, option.id)
         const current = explicit ? acpConfig[option.id] : ''
         const items = (Array.isArray(option.options) ? option.options : []).slice()
-        if (current !== undefined && !items.some(function (item) { return item.value === current })) {
+        if (explicit && current !== '' && !items.some(function (item) { return item.value === current })) {
           items.push({ value: current, name: String(current) })
         }
         return h('select', {
