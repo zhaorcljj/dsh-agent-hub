@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AcpDetection, ACP_AGENT_CATALOG, acpAgentDefinition, resolveLoginShellPath } from '../lib/acp-agents.js'
 import { DefinitionsManager } from '../lib/definitions.js'
+import { resolveWindowsExecutable } from '../lib/win32.js'
 
 let passed = 0
 let failed = 0
@@ -100,6 +101,51 @@ process.stdin.on('data', chunk => {
 setInterval(() => {}, 1000)
 `
   const fakeAgent = await writeFakeAgent('fake-acp-agent', fakeSource)
+
+  if (isWindows) {
+    // npm installs an extensionless POSIX `#!/bin/sh` shim beside the .cmd
+    // shim on Windows; shells and the plugin must pick the .cmd one.
+    const shimDir = join(root, 'npm-shim-bin')
+    await mkdir(shimDir, { recursive: true })
+    const shimPosix = join(shimDir, 'shim-conflict')
+    const shimCmd = join(shimDir, 'shim-conflict.cmd')
+    await writeFile(shimPosix, '#!/bin/sh\nexit 0\n', 'utf8')
+    await writeFile(shimCmd, `@echo off\r\n"${process.execPath}" "${fakeAgent.source}" %*\r\n`, 'utf8')
+    const shimEnv = envWithPath(process.env, shimDir)
+    check(
+      'windows bare-name resolution prefers the .cmd shim over an extensionless POSIX shim',
+      (await resolveWindowsExecutable('shim-conflict', shimEnv, root)) === shimCmd,
+    )
+    check(
+      'windows explicit extensionless path resolves to the .cmd shim',
+      (await resolveWindowsExecutable(shimPosix, shimEnv, root)) === shimCmd,
+    )
+    const shimDetection = new AcpDetection({
+      catalog: [{ id: 'shim-conflict', candidates: [{ command: 'shim-conflict', args: ['acp'] }] }],
+      env: shimEnv, cwd: root, timeoutMs: 1200,
+    })
+    const shimFound = await shimDetection.discover()
+    check(
+      'discover handshakes a .cmd shim even when an extensionless shim exists',
+      shimFound.agents.length === 1 && shimFound.agents[0].resolvedPath === shimCmd,
+      shimFound,
+    )
+    // Dotted names must still try PATHEXT before falling back to a dotted exact file.
+    const dottedPosix = join(shimDir, 'dotted-shim.tool')
+    const dottedCmd = join(shimDir, 'dotted-shim.tool.cmd')
+    await writeFile(dottedPosix, '#!/bin/sh\nexit 0\n', 'utf8')
+    await writeFile(dottedCmd, `@echo off\r\n"${process.execPath}" "${fakeAgent.source}" %*\r\n`, 'utf8')
+    check(
+      'windows dotted bare-name resolution prefers the .cmd shim',
+      (await resolveWindowsExecutable('dotted-shim.tool', shimEnv, root)) === dottedCmd,
+    )
+    const dottedExe = join(shimDir, 'dotted-agent.v2.exe')
+    await writeFile(dottedExe, 'stub', 'utf8')
+    check(
+      'windows dotted bare-name resolution still finds PATHEXT executables',
+      (await resolveWindowsExecutable('dotted-agent.v2', shimEnv, root)) === dottedExe,
+    )
+  }
 
   const invalidAgent = await writeFakeAgent('invalid-acp-agent', `process.stdin.setEncoding('utf8')
 process.stdin.on('data', chunk => {
